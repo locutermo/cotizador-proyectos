@@ -49,14 +49,14 @@ export function PageHeader({
   meta?: React.ReactNode;
 }) {
   return (
-    <div className="mb-6">
+    <div className="mb-5 sm:mb-6">
       {breadcrumb ? (
-        <div className="flex items-center gap-1 text-xs text-[var(--muted-foreground)] mb-2">
+        <div className="flex items-center gap-1 text-xs text-[var(--muted-foreground)] mb-1.5 sm:mb-2">
           {breadcrumb}
         </div>
       ) : null}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-semibold tracking-tight min-w-0 truncate">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <h1 className="text-lg sm:text-xl font-semibold tracking-tight min-w-0 truncate">
           {title}
         </h1>
         {actions ? (
@@ -64,7 +64,7 @@ export function PageHeader({
         ) : null}
       </div>
       {meta ? (
-        <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[13px] text-[var(--muted-foreground)]">
+        <div className="mt-2 flex flex-wrap items-center gap-x-4 sm:gap-x-5 gap-y-1.5 text-xs sm:text-[13px] text-[var(--muted-foreground)]">
           {meta}
         </div>
       ) : null}
@@ -90,18 +90,18 @@ export function StatGrid({
     <Panel className="overflow-hidden">
       <div className={cn("grid gap-px bg-[var(--border)]", colsClass)}>
         {items.map((item) => (
-          <div key={item.label} className="bg-[var(--card)] p-4">
-            <div className="text-xs text-[var(--muted-foreground)]">
+          <div key={item.label} className="bg-[var(--card)] p-3.5 sm:p-4 min-w-0">
+            <div className="text-xs text-[var(--muted-foreground)] truncate">
               {item.label}
             </div>
             <div
-              className="mt-1 text-[22px] leading-7 font-semibold tabular-nums tracking-tight"
+              className="mt-1 text-lg sm:text-[22px] leading-6 sm:leading-7 font-semibold tabular-nums tracking-tight truncate"
               style={item.accentColor ? { color: item.accentColor } : undefined}
             >
               {item.value}
             </div>
             {item.sub ? (
-              <div className="mt-1 text-xs text-[var(--muted-foreground)]">
+              <div className="mt-1 text-xs text-[var(--muted-foreground)] truncate">
                 {item.sub}
               </div>
             ) : null}
@@ -154,7 +154,7 @@ export function SegmentedControl<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    <div className="inline-flex p-0.5 border border-[var(--border)] rounded-[7px] bg-[var(--background)]">
+    <div className="inline-flex max-w-full overflow-x-auto p-0.5 border border-[var(--border)] rounded-[7px] bg-[var(--background)]">
       {options.map((opt) => {
         const active = opt.value === value;
         return (
@@ -163,7 +163,7 @@ export function SegmentedControl<T extends string>({
             type="button"
             onClick={() => onChange(opt.value)}
             className={cn(
-              "h-[26px] px-2.5 text-xs rounded-[5px] whitespace-nowrap cursor-pointer transition-colors",
+              "h-7 sm:h-[26px] px-2.5 text-xs rounded-[5px] whitespace-nowrap cursor-pointer transition-colors shrink-0",
               active
                 ? "bg-[var(--card)] text-[var(--foreground)] font-medium shadow-[0_0_0_1px_var(--border)]"
                 : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
@@ -244,7 +244,7 @@ export const TextInput = React.forwardRef<
     ref={ref}
     aria-invalid={invalid || undefined}
     className={cn(
-      "w-full h-9 px-2.5 rounded-md border bg-[var(--background)] text-[var(--foreground)] text-[13px] transition-shadow focus:outline-none focus:border-[var(--brand)] focus:ring-2 focus:ring-[var(--brand-soft)]",
+      "w-full h-10 sm:h-9 px-2.5 rounded-md border bg-[var(--background)] text-[var(--foreground)] text-base sm:text-[13px] transition-shadow focus:outline-none focus:border-[var(--brand)] focus:ring-2 focus:ring-[var(--brand-soft)]",
       invalid
         ? "border-[var(--error)] ring-2 ring-[var(--error)]/15"
         : "border-[var(--border)]",

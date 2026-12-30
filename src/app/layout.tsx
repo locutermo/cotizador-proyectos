@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { AppShell } from "@/components/layout/app-shell";
 import { AppProvider } from "@/contexts/app-context";
@@ -18,6 +18,12 @@ export const metadata: Metadata = {
   title: "Luis Carrasco — Gestión de Proyectos",
   description:
     "Control de proyectos de construcción y acabados, clientes, visitas en terreno, gastos y rentabilidad.",
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({

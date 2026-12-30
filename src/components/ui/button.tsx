@@ -17,9 +17,9 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         type={type}
         className={cn(
           "inline-flex items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]",
-          size === "md" && "h-8 px-3 text-[13px]",
-          size === "sm" && "h-7 px-2.5 text-xs",
-          size === "icon" && "h-8 w-8 p-0",
+          size === "md" && "h-9 sm:h-8 px-3 text-[13px]",
+          size === "sm" && "h-8 sm:h-7 px-2.5 text-xs",
+          size === "icon" && "h-9 w-9 sm:h-8 sm:w-8 p-0",
           variant === "primary" &&
             "bg-[var(--brand)] text-white border border-[var(--brand)] hover:bg-[var(--brand-hover)]",
           variant === "outline" &&

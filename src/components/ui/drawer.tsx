@@ -52,26 +52,26 @@ export function Drawer({
           widthClass
         )}
       >
-        <div className="h-14 px-5 flex items-center justify-between border-b border-[var(--border)] shrink-0">
-          <h2 className="text-[15px] font-semibold">{title}</h2>
+        <div className="h-14 px-4 sm:px-5 flex items-center justify-between border-b border-[var(--border)] shrink-0">
+          <h2 className="text-[15px] font-semibold truncate">{title}</h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Cerrar"
-            className="h-8 w-8 rounded-md flex items-center justify-center text-[var(--muted-foreground)] hover:bg-[var(--sidebar)] hover:text-[var(--foreground)] cursor-pointer"
+            className="h-9 w-9 sm:h-8 sm:w-8 rounded-md flex items-center justify-center text-[var(--muted-foreground)] hover:bg-[var(--sidebar)] hover:text-[var(--foreground)] cursor-pointer shrink-0"
           >
             <X size={16} />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-5 py-5 space-y-5">
+        <div className="flex-1 overflow-y-auto px-4 sm:px-5 py-4 sm:py-5 space-y-5">
           {children}
         </div>
 
         {(summary || actions) && (
-          <div className="px-5 py-3 border-t border-[var(--border)] flex items-center justify-between gap-3 shrink-0 bg-[var(--card)]">
-            <div className="min-w-0">{summary}</div>
-            <div className="flex items-center gap-2 shrink-0">{actions}</div>
+          <div className="px-4 sm:px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-[var(--border)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 shrink-0 bg-[var(--card)]">
+            {summary ? <div className="min-w-0">{summary}</div> : <div className="hidden sm:block" />}
+            <div className="flex items-center justify-end gap-2 flex-wrap shrink-0">{actions}</div>
           </div>
         )}
       </aside>

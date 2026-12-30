@@ -4,6 +4,7 @@ import * as React from "react";
 import { ArrowCounterClockwise, Database, Plus } from "@/components/icons";
 import { SERVICE_UNITS } from "@/components/shared/domain-meta";
 import { Button } from "@/components/ui/button";
+import { DataTable, type DataTableColumn } from "@/components/ui/data-table";
 import { MoneyInput } from "@/components/ui/money-input";
 import {
   PageHeader,
@@ -12,7 +13,9 @@ import {
   StatusDot,
   TextInput,
 } from "@/components/ui/primitives";
+import { Select } from "@/components/ui/select";
 import { useApp } from "@/contexts/app-context";
+import type { ServiceCatalogItem, Worker } from "@/domain/types";
 
 export default function AjustesPage() {
   const {
@@ -68,13 +71,95 @@ export default function AjustesPage() {
     showToast("Maestro agregado");
   };
 
+  const catalogColumns: DataTableColumn<ServiceCatalogItem>[] = [
+    {
+      id: "name",
+      header: "Servicio",
+      cell: (item) => item.name,
+    },
+    {
+      id: "unit",
+      header: "Unidad",
+      cellClassName: "text-[var(--muted-foreground)]",
+      cell: (item) => item.unit,
+    },
+    {
+      id: "refPrice",
+      header: "Cobro ref.",
+      align: "right",
+      cell: (item) => (
+        <MoneyInput
+          size="sm"
+          align="right"
+          value={item.referencePrice}
+          ariaLabel={`Cobro referencial ${item.name}`}
+          className="w-28 ml-auto"
+          onChange={(amt) => updateCatalogItem(item.id, { referencePrice: amt })}
+        />
+      ),
+    },
+    {
+      id: "refWorker",
+      header: "Maestro ref.",
+      align: "right",
+      cell: (item) => (
+        <MoneyInput
+          size="sm"
+          align="right"
+          value={item.referenceWorkerCost}
+          ariaLabel={`Costo maestro referencial ${item.name}`}
+          className="w-28 ml-auto"
+          onChange={(amt) =>
+            updateCatalogItem(item.id, { referenceWorkerCost: amt })
+          }
+        />
+      ),
+    },
+  ];
+
+  const workerColumns: DataTableColumn<Worker>[] = [
+    {
+      id: "name",
+      header: "Nombre",
+      cell: (w) => (
+        <>
+          <div>{w.fullName}</div>
+          <div className="text-xs text-[var(--muted-foreground)] mt-0.5">
+            {w.specialty}
+          </div>
+        </>
+      ),
+    },
+    {
+      id: "phone",
+      header: "Teléfono",
+      cellClassName: "tabular-nums text-[var(--muted-foreground)]",
+      cell: (w) => w.phone || "—",
+    },
+    {
+      id: "rate",
+      header: "Por día",
+      align: "right",
+      cell: (w) => (
+        <MoneyInput
+          size="sm"
+          align="right"
+          value={w.dailyRate}
+          ariaLabel={`Tarifa diaria ${w.fullName}`}
+          className="w-28 ml-auto"
+          onChange={(amt) => updateWorker(w.id, { dailyRate: amt })}
+        />
+      ),
+    },
+  ];
+
   return (
     <div>
       <PageHeader title="Servicios y maestros" />
 
       {/* Default Reserve Setting */}
       <Panel className="p-4 mb-4 flex flex-wrap items-center justify-between gap-4">
-        <div>
+        <div className="min-w-0">
           <div className="text-[13px] font-semibold">
             Reserva para arreglos por defecto
           </div>
@@ -82,7 +167,7 @@ export default function AjustesPage() {
             Se aplica a cada proyecto nuevo. Se puede cambiar en cada proyecto.
           </div>
         </div>
-        <div className="relative w-28">
+        <div className="relative w-28 shrink-0">
           <TextInput
             type="number"
             min={0}
@@ -108,98 +193,104 @@ export default function AjustesPage() {
           <PanelHeader
             title="Servicios (precios referenciales)"
             right={
-              <span className="text-xs text-[var(--muted-foreground)]">
+              <span className="hidden sm:inline text-xs text-[var(--muted-foreground)]">
                 Editables en cada proyecto
               </span>
             }
           />
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse">
-              <thead>
-                <tr className="border-b border-[var(--border)] text-xs font-medium text-[var(--muted-foreground)]">
-                  <th className="py-2.5 px-3.5 text-left">Servicio</th>
-                  <th className="py-2.5 px-3.5 text-left">Unidad</th>
-                  <th className="py-2.5 px-3.5 text-right">Cobro ref.</th>
-                  <th className="py-2.5 px-3.5 text-right">Maestro ref.</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border)]">
-                {snapshot.catalog.map((item) => (
-                  <tr key={item.id} className="text-[13px]">
-                    <td className="py-2 px-3.5">{item.name}</td>
-                    <td className="py-2 px-3.5 text-[var(--muted-foreground)]">
-                      {item.unit}
-                    </td>
-                    <td className="py-2 px-3.5 text-right">
-                      <MoneyInput
-                        size="sm"
-                        align="right"
-                        value={item.referencePrice}
-                        ariaLabel={`Cobro referencial ${item.name}`}
-                        className="w-28 ml-auto"
-                        onChange={(amt) =>
-                          updateCatalogItem(item.id, { referencePrice: amt })
-                        }
-                      />
-                    </td>
-                    <td className="py-2 px-3.5 text-right">
-                      <MoneyInput
-                        size="sm"
-                        align="right"
-                        value={item.referenceWorkerCost}
-                        ariaLabel={`Costo maestro referencial ${item.name}`}
-                        className="w-28 ml-auto"
-                        onChange={(amt) =>
-                          updateCatalogItem(item.id, {
-                            referenceWorkerCost: amt,
-                          })
-                        }
-                      />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+
+          <DataTable
+            data={snapshot.catalog}
+            columns={catalogColumns}
+            keyExtractor={(item) => item.id}
+            compact
+            emptyText="Sin servicios en el catálogo"
+            renderMobileCard={(item) => (
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[13px] font-medium truncate">
+                    {item.name}
+                  </span>
+                  <span className="text-xs text-[var(--muted-foreground)] px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--border)] shrink-0">
+                    {item.unit}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <div className="text-[11px] text-[var(--muted-foreground)] mb-1">
+                      Cobro ref.
+                    </div>
+                    <MoneyInput
+                      size="sm"
+                      align="right"
+                      value={item.referencePrice}
+                      ariaLabel={`Cobro referencial ${item.name}`}
+                      onChange={(amt) =>
+                        updateCatalogItem(item.id, { referencePrice: amt })
+                      }
+                    />
+                  </div>
+                  <div>
+                    <div className="text-[11px] text-[var(--muted-foreground)] mb-1">
+                      Maestro ref.
+                    </div>
+                    <MoneyInput
+                      size="sm"
+                      align="right"
+                      value={item.referenceWorkerCost}
+                      ariaLabel={`Costo maestro referencial ${item.name}`}
+                      onChange={(amt) =>
+                        updateCatalogItem(item.id, {
+                          referenceWorkerCost: amt,
+                        })
+                      }
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+          />
 
           <form
             onSubmit={handleAddService}
             className="p-3 border-t border-[var(--border)] grid grid-cols-12 gap-2 items-center"
           >
-            <div className="col-span-12 sm:col-span-4">
+            <div className="col-span-8 sm:col-span-4">
               <TextInput
                 placeholder="Nuevo servicio"
                 value={newSvcName}
                 onChange={(e) => setNewSvcName(e.target.value)}
-                className="h-8"
+                className="h-9 sm:h-8 text-sm sm:text-xs"
               />
             </div>
             <div className="col-span-4 sm:col-span-2">
-              <select
+              <Select
+                compact
                 aria-label="Unidad"
                 value={newSvcUnit}
                 onChange={(e) => setNewSvcUnit(e.target.value)}
-                className="w-full h-8 px-2 rounded-md border border-[var(--border)] bg-[var(--background)] text-xs"
               >
                 {SERVICE_UNITS.map((u) => (
                   <option key={u} value={u}>
                     {u}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
-            <div className="col-span-4 sm:col-span-2">
+            <div className="col-span-6 sm:col-span-2">
               <MoneyInput
                 size="sm"
                 placeholder="Cobro"
+                ariaLabel="Cobro referencial"
                 value={newSvcPrice}
                 onChange={setNewSvcPrice}
               />
             </div>
-            <div className="col-span-4 sm:col-span-2">
+            <div className="col-span-6 sm:col-span-2">
               <MoneyInput
                 size="sm"
                 placeholder="Maestro"
+                ariaLabel="Costo maestro referencial"
                 value={newSvcWorkerCost}
                 onChange={setNewSvcWorkerCost}
               />
@@ -221,55 +312,50 @@ export default function AjustesPage() {
         {/* Workers */}
         <Panel className="overflow-hidden">
           <PanelHeader title="Maestros" />
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse">
-              <thead>
-                <tr className="border-b border-[var(--border)] text-xs font-medium text-[var(--muted-foreground)]">
-                  <th className="py-2.5 px-3.5 text-left">Nombre</th>
-                  <th className="py-2.5 px-3.5 text-left">Teléfono</th>
-                  <th className="py-2.5 px-3.5 text-right">Por día</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border)]">
-                {snapshot.workers.map((w) => (
-                  <tr key={w.id} className="text-[13px]">
-                    <td className="py-2 px-3.5">
-                      <div>{w.fullName}</div>
-                      <div className="text-xs text-[var(--muted-foreground)] mt-0.5">
-                        {w.specialty}
-                      </div>
-                    </td>
-                    <td className="py-2 px-3.5 tabular-nums text-[var(--muted-foreground)]">
-                      {w.phone || "—"}
-                    </td>
-                    <td className="py-2 px-3.5 text-right">
-                      <MoneyInput
-                        size="sm"
-                        align="right"
-                        value={w.dailyRate}
-                        ariaLabel={`Tarifa diaria ${w.fullName}`}
-                        className="w-28 ml-auto"
-                        onChange={(amt) =>
-                          updateWorker(w.id, { dailyRate: amt })
-                        }
-                      />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+
+          <DataTable
+            data={snapshot.workers}
+            columns={workerColumns}
+            keyExtractor={(w) => w.id}
+            compact
+            emptyText="Sin maestros registrados"
+            renderMobileCard={(w) => (
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-[13px] font-medium truncate">
+                    {w.fullName}
+                  </div>
+                  <div className="text-xs text-[var(--muted-foreground)] mt-0.5 truncate">
+                    {w.specialty}
+                    {w.phone ? ` · ${w.phone}` : ""}
+                  </div>
+                </div>
+                <div className="w-32 shrink-0">
+                  <div className="text-[11px] text-[var(--muted-foreground)] text-right mb-1">
+                    Por día
+                  </div>
+                  <MoneyInput
+                    size="sm"
+                    align="right"
+                    value={w.dailyRate}
+                    ariaLabel={`Tarifa diaria ${w.fullName}`}
+                    onChange={(amt) => updateWorker(w.id, { dailyRate: amt })}
+                  />
+                </div>
+              </div>
+            )}
+          />
 
           <form
             onSubmit={handleAddWorker}
             className="p-3 border-t border-[var(--border)] grid grid-cols-12 gap-2 items-center"
           >
-            <div className="col-span-6 sm:col-span-4">
+            <div className="col-span-12 sm:col-span-4">
               <TextInput
                 placeholder="Nombre"
                 value={newWorkerName}
                 onChange={(e) => setNewWorkerName(e.target.value)}
-                className="h-8"
+                className="h-9 sm:h-8 text-sm sm:text-xs"
               />
             </div>
             <div className="col-span-6 sm:col-span-3">
@@ -277,18 +363,19 @@ export default function AjustesPage() {
                 placeholder="Teléfono"
                 value={newWorkerPhone}
                 onChange={(e) => setNewWorkerPhone(e.target.value)}
-                className="h-8"
+                className="h-9 sm:h-8 text-sm sm:text-xs"
               />
             </div>
             <div className="col-span-6 sm:col-span-3">
               <MoneyInput
                 size="sm"
                 placeholder="Por día"
+                ariaLabel="Tarifa diaria"
                 value={newWorkerRate}
                 onChange={setNewWorkerRate}
               />
             </div>
-            <div className="col-span-6 sm:col-span-2 flex justify-end">
+            <div className="col-span-12 sm:col-span-2 flex justify-end">
               <Button
                 type="submit"
                 variant="outline"
@@ -311,7 +398,7 @@ export default function AjustesPage() {
             className="text-[var(--muted-foreground)] mt-0.5 shrink-0"
           />
           <div>
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2.5">
               <span className="text-[13px] font-semibold">Fuente de datos</span>
               <StatusDot
                 label={

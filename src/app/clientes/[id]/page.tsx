@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import {
   CaretRight,
-  ChatCircle,
   EnvelopeSimple,
   MapPin,
   Phone,
@@ -14,8 +13,9 @@ import {
 import {
   CLIENT_TYPE_LABELS,
   PROJECT_STATUS_META,
-  SERVICE_STATUS_META,
 } from "@/components/shared/domain-meta";
+import { ProjectServicesList } from "@/components/shared/project-services-list";
+import { WhatsAppButton } from "@/components/shared/whatsapp-button";
 import { Button } from "@/components/ui/button";
 import {
   EmptyState,
@@ -29,11 +29,8 @@ import {
   calculateClientStats,
   calculateProjectFinancials,
   formatMoney,
-  formatQty,
   formatShortDateWithYear,
-  serviceSubtotal,
 } from "@/domain/finance";
-import { buildWhatsAppUrl } from "@/domain/work-orders";
 
 export default function ClienteDetailPage() {
   const params = useParams<{ id: string }>();
@@ -85,17 +82,7 @@ export default function ClienteDetailPage() {
         }
         actions={
           <>
-            {client.phone && (
-              <a
-                href={buildWhatsAppUrl(client.phone)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-md text-[13px] font-medium border border-[var(--border)] bg-[var(--card)] hover:border-[var(--muted-foreground)] transition-colors"
-              >
-                <ChatCircle size={15} />
-                WhatsApp
-              </a>
-            )}
+            {client.phone ? <WhatsAppButton phone={client.phone} /> : null}
             <Button
               variant="primary"
               onClick={() => openDrawer("project", { clientId: client.id })}
@@ -111,12 +98,12 @@ export default function ClienteDetailPage() {
               <Phone size={14} />
               {client.phone}
             </span>
-            {client.email && (
+            {client.email ? (
               <span className="inline-flex items-center gap-1.5">
                 <EnvelopeSimple size={14} />
                 {client.email}
               </span>
-            )}
+            ) : null}
             <span className="inline-flex items-center gap-1.5">
               <MapPin size={14} />
               {client.address}, {client.commune}
@@ -125,11 +112,11 @@ export default function ClienteDetailPage() {
         }
       />
 
-      {client.notes && (
+      {client.notes ? (
         <div className="mb-4 px-4 py-3 rounded-md border border-[var(--border)] bg-[var(--card)] text-[13px] text-[var(--muted-foreground)]">
           {client.notes}
         </div>
-      )}
+      ) : null}
 
       <StatGrid
         items={[
@@ -178,7 +165,7 @@ export default function ClienteDetailPage() {
                 <button
                   type="button"
                   onClick={() => router.push(`/proyectos/${proj.id}`)}
-                  className="w-full px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-left hover:bg-[var(--sidebar)] transition-colors cursor-pointer"
+                  className="w-full px-3.5 sm:px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 text-left hover:bg-[var(--sidebar)] transition-colors cursor-pointer"
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
@@ -189,12 +176,12 @@ export default function ClienteDetailPage() {
                         {proj.title}
                       </span>
                     </div>
-                    <div className="text-xs text-[var(--muted-foreground)] mt-0.5">
+                    <div className="text-xs text-[var(--muted-foreground)] mt-0.5 truncate">
                       {formatShortDateWithYear(proj.startDate)} ·{" "}
                       {proj.workedDays} días · {proj.address}
                     </div>
                   </div>
-                  <div className="flex items-center gap-4">
+                  <div className="flex items-center gap-3 sm:gap-4">
                     <StatusDot label={st.label} color={st.color} />
                     <span className="tabular-nums text-[13px] font-medium">
                       {formatMoney(fin.totalCharged)}
@@ -206,36 +193,11 @@ export default function ClienteDetailPage() {
                   </div>
                 </button>
 
-                <div className="border-t border-[var(--border)] overflow-x-auto">
-                  <table className="w-full border-collapse">
-                    <thead>
-                      <tr className="border-b border-[var(--border)] text-xs font-medium text-[var(--muted-foreground)]">
-                        <th className="py-2 px-3.5 text-left">Servicio</th>
-                        <th className="py-2 px-3.5 text-right">Cantidad</th>
-                        <th className="py-2 px-3.5 text-left">Estado</th>
-                        <th className="py-2 px-3.5 text-right">Monto</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[var(--border)]">
-                      {proj.services.map((srv) => {
-                        const sst = SERVICE_STATUS_META[srv.status];
-                        return (
-                          <tr key={srv.id} className="text-[13px]">
-                            <td className="py-2.5 px-3.5">{srv.name}</td>
-                            <td className="py-2.5 px-3.5 text-right tabular-nums text-[var(--muted-foreground)]">
-                              {formatQty(srv.qty)} {srv.unit}
-                            </td>
-                            <td className="py-2.5 px-3.5">
-                              <StatusDot label={sst.label} color={sst.color} />
-                            </td>
-                            <td className="py-2.5 px-3.5 text-right tabular-nums">
-                              {formatMoney(serviceSubtotal(srv))}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+                <div className="border-t border-[var(--border)]">
+                  <ProjectServicesList
+                    services={proj.services}
+                    mode="compact"
+                  />
                 </div>
               </Panel>
             );

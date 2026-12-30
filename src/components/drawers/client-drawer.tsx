@@ -2,21 +2,17 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { CLIENT_TYPE_LABELS } from "@/components/shared/domain-meta";
+import {
+  CLIENT_TYPE_LABELS,
+  COMMUNE_COMBOBOX_OPTIONS,
+} from "@/components/shared/domain-meta";
 import { Button } from "@/components/ui/button";
-import { Combobox, type ComboboxOption } from "@/components/ui/combobox";
+import { Combobox } from "@/components/ui/combobox";
 import { Drawer } from "@/components/ui/drawer";
 import { Field, SegmentedControl, TextInput } from "@/components/ui/primitives";
 import { useApp } from "@/contexts/app-context";
-import { ALL_COMMUNES } from "@/domain/communes";
 import type { ClientType } from "@/domain/types";
-import { clientInputSchema } from "@/lib/validation";
-
-const COMMUNE_OPTIONS: ComboboxOption[] = ALL_COMMUNES.map((c) => ({
-  id: c.id,
-  label: c.label,
-  sub: c.region,
-}));
+import { clientInputSchema, extractFieldErrors } from "@/lib/validation";
 
 export function ClientDrawer() {
   const router = useRouter();
@@ -65,12 +61,7 @@ export function ClientDrawer() {
     });
 
     if (!parsed.success) {
-      const nextErrors: Record<string, string> = {};
-      for (const issue of parsed.error.issues) {
-        const key = String(issue.path[0] ?? "");
-        if (key && !nextErrors[key]) nextErrors[key] = issue.message;
-      }
-      setErrors(nextErrors);
+      setErrors(extractFieldErrors(parsed.error));
       return;
     }
 
@@ -229,7 +220,7 @@ export function ClientDrawer() {
             id="cl-commune"
             value={commune}
             displayValue={commune}
-            options={COMMUNE_OPTIONS}
+            options={COMMUNE_COMBOBOX_OPTIONS}
             placeholder="Buscar comuna..."
             invalid={Boolean(errors.commune)}
             onSelect={(opt) => {

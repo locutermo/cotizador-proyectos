@@ -4,12 +4,14 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { DataTable, type DataTableColumn } from "@/components/ui/data-table";
 import {
   MarginText,
   PageHeader,
   Panel,
   PanelHeader,
 } from "@/components/ui/primitives";
+import { ProgressBar } from "@/components/ui/progress-bar";
 import { useApp } from "@/contexts/app-context";
 import {
   calculateClientStats,
@@ -18,6 +20,16 @@ import {
   formatMoney,
   formatShortDate,
 } from "@/domain/finance";
+import type {
+  Client,
+  ClientStats,
+  ServiceProfitabilityRow,
+} from "@/domain/types";
+
+interface ClientReportRow {
+  client: Client;
+  stats: ClientStats;
+}
 
 export default function ReportesPage() {
   const router = useRouter();
@@ -62,7 +74,7 @@ export default function ReportesPage() {
     [snapshot.expenses]
   );
 
-  const clientRows = React.useMemo(
+  const clientRows = React.useMemo<ClientReportRow[]>(
     () =>
       snapshot.clients
         .map((client) => ({
@@ -77,6 +89,113 @@ export default function ReportesPage() {
         .sort((a, b) => b.stats.totalNetProfit - a.stats.totalNetProfit),
     [snapshot.clients, snapshot.projects, snapshot.expenses, snapshot.payments]
   );
+
+  const serviceColumns: DataTableColumn<ServiceProfitabilityRow>[] = [
+    {
+      id: "service",
+      header: "Servicio",
+      cell: (row) => (
+        <>
+          <div>{row.label}</div>
+          <ProgressBar
+            percent={(row.totalCharged / maxServiceRevenue) * 100}
+            color="var(--brand)"
+            heightClass="h-1"
+            className="mt-1.5 max-w-[160px]"
+          />
+        </>
+      ),
+    },
+    {
+      id: "jobs",
+      header: "Trabajos",
+      align: "right",
+      hideBelow: "lg",
+      cellClassName: "tabular-nums text-[var(--muted-foreground)]",
+      cell: (row) => row.jobs,
+    },
+    {
+      id: "charged",
+      header: "Cobrado",
+      align: "right",
+      cellClassName: "tabular-nums",
+      cell: (row) => formatMoney(row.totalCharged),
+    },
+    {
+      id: "net",
+      header: "Te quedó",
+      align: "right",
+      cellClassName: "tabular-nums",
+      cell: (row) => formatMoney(row.estimatedNetProfit),
+    },
+    {
+      id: "margin",
+      header: "Margen",
+      align: "right",
+      cell: (row) => <MarginText marginPct={row.marginPct} />,
+    },
+    {
+      id: "perDay",
+      header: "Por día",
+      align: "right",
+      hideBelow: "lg",
+      cellClassName: "tabular-nums",
+      cell: (row) => formatMoney(row.profitPerDay),
+    },
+  ];
+
+  const clientColumns: DataTableColumn<ClientReportRow>[] = [
+    {
+      id: "client",
+      header: "Cliente",
+      cellClassName: "font-medium",
+      cell: ({ client }) => client.fullName,
+    },
+    {
+      id: "projects",
+      header: "Proyectos",
+      align: "right",
+      hideBelow: "lg",
+      cellClassName: "tabular-nums text-[var(--muted-foreground)]",
+      cell: ({ stats }) => stats.projectCount,
+    },
+    {
+      id: "services",
+      header: "Servicios",
+      align: "right",
+      hideBelow: "lg",
+      cellClassName: "tabular-nums text-[var(--muted-foreground)]",
+      cell: ({ stats }) => stats.totalServices,
+    },
+    {
+      id: "charged",
+      header: "Cobrado",
+      align: "right",
+      cellClassName: "tabular-nums",
+      cell: ({ stats }) => formatMoney(stats.totalCharged),
+    },
+    {
+      id: "net",
+      header: "Te quedó",
+      align: "right",
+      cellClassName: "tabular-nums",
+      cell: ({ stats }) => formatMoney(stats.totalNetProfit),
+    },
+    {
+      id: "pending",
+      header: "Saldo",
+      align: "right",
+      cellClassName: "tabular-nums",
+      cell: ({ stats }) =>
+        stats.pendingToCollect > 0 ? (
+          <span style={{ color: "var(--warning)" }}>
+            {formatMoney(stats.pendingToCollect)}
+          </span>
+        ) : (
+          <span className="text-[var(--muted-foreground)]">—</span>
+        ),
+    },
+  ];
 
   return (
     <div>
@@ -100,13 +219,13 @@ export default function ReportesPage() {
             }
           />
           <div className="p-4 space-y-2 text-[13px]">
-            <div className="flex justify-between">
+            <div className="flex justify-between gap-3">
               <span className="text-[var(--muted-foreground)]">Reservado</span>
               <span className="tabular-nums">
                 {formatMoney(warrantyFund.totalReserved)}
               </span>
             </div>
-            <div className="flex justify-between">
+            <div className="flex justify-between gap-3">
               <span className="text-[var(--muted-foreground)]">
                 Usado en arreglos
               </span>
@@ -114,7 +233,7 @@ export default function ReportesPage() {
                 {formatMoney(-warrantyFund.totalUsed)}
               </span>
             </div>
-            <div className="flex justify-between items-baseline pt-2 border-t border-[var(--border)]">
+            <div className="flex justify-between items-baseline gap-3 pt-2 border-t border-[var(--border)]">
               <span className="font-medium">Disponible</span>
               <span className="tabular-nums text-lg font-semibold">
                 {formatMoney(warrantyFund.available)}
@@ -123,136 +242,128 @@ export default function ReportesPage() {
           </div>
 
           {warrantyLogs.length > 0 && (
-            <div className="border-t border-[var(--border)]">
-              <table className="w-full border-collapse">
-                <tbody className="divide-y divide-[var(--border)]">
-                  {warrantyLogs.map((log) => (
-                    <tr key={log.id} className="text-[13px]">
-                      <td className="py-2.5 px-3.5">
-                        <div>{log.detail}</div>
-                        <div className="text-xs text-[var(--muted-foreground)] mt-0.5">
-                          {projectMap.get(log.projectId) ?? "—"} ·{" "}
-                          {formatShortDate(log.date)}
-                        </div>
-                      </td>
-                      <td className="py-2.5 px-3.5 text-right tabular-nums whitespace-nowrap">
-                        {formatMoney(log.amount)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <ul className="border-t border-[var(--border)] divide-y divide-[var(--border)]">
+              {warrantyLogs.map((log) => (
+                <li
+                  key={log.id}
+                  className="py-2.5 px-4 flex items-start justify-between gap-3 text-[13px]"
+                >
+                  <div className="min-w-0">
+                    <div>{log.detail}</div>
+                    <div className="text-xs text-[var(--muted-foreground)] mt-0.5 truncate">
+                      {projectMap.get(log.projectId) ?? "—"} ·{" "}
+                      {formatShortDate(log.date)}
+                    </div>
+                  </div>
+                  <span className="tabular-nums whitespace-nowrap shrink-0">
+                    {formatMoney(log.amount)}
+                  </span>
+                </li>
+              ))}
+            </ul>
           )}
         </Panel>
 
         <Panel className="overflow-hidden lg:col-span-2">
           <PanelHeader title="Rentabilidad por servicio" />
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse">
-              <thead>
-                <tr className="border-b border-[var(--border)] text-xs font-medium text-[var(--muted-foreground)]">
-                  <th className="py-2.5 px-3.5 text-left">Servicio</th>
-                  <th className="py-2.5 px-3.5 text-right">Trabajos</th>
-                  <th className="py-2.5 px-3.5 text-right">Cobrado</th>
-                  <th className="py-2.5 px-3.5 text-right">Te quedó</th>
-                  <th className="py-2.5 px-3.5 text-right">Margen</th>
-                  <th className="py-2.5 px-3.5 text-right">Por día</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border)]">
-                {serviceRows.map((row) => (
-                  <tr key={row.key} className="text-[13px]">
-                    <td className="py-2.5 px-3.5">
-                      <div>{row.label}</div>
-                      <div className="mt-1.5 h-1 rounded-full bg-[var(--background)] overflow-hidden w-40">
-                        <div
-                          className="h-full"
-                          style={{
-                            width: `${(row.totalCharged / maxServiceRevenue) * 100}%`,
-                            backgroundColor: "var(--brand)",
-                          }}
-                        />
-                      </div>
-                    </td>
-                    <td className="py-2.5 px-3.5 text-right tabular-nums text-[var(--muted-foreground)]">
-                      {row.jobs}
-                    </td>
-                    <td className="py-2.5 px-3.5 text-right tabular-nums">
+          <DataTable
+            data={serviceRows}
+            columns={serviceColumns}
+            keyExtractor={(r) => r.key}
+            emptyText="Sin servicios registrados"
+            renderMobileCard={(row) => (
+              <div className="space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-[13px] font-medium truncate">
+                      {row.label}
+                    </div>
+                    <div className="text-xs text-[var(--muted-foreground)] mt-0.5">
+                      {row.jobs} {row.jobs === 1 ? "trabajo" : "trabajos"}
+                    </div>
+                  </div>
+                  <MarginText marginPct={row.marginPct} />
+                </div>
+
+                <ProgressBar
+                  percent={(row.totalCharged / maxServiceRevenue) * 100}
+                  color="var(--brand)"
+                  heightClass="h-1"
+                />
+
+                <div className="grid grid-cols-3 gap-2 pt-0.5 text-xs">
+                  <div>
+                    <div className="text-[var(--muted-foreground)]">Cobrado</div>
+                    <div className="tabular-nums font-medium mt-0.5">
                       {formatMoney(row.totalCharged)}
-                    </td>
-                    <td className="py-2.5 px-3.5 text-right tabular-nums">
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[var(--muted-foreground)]">
+                      Te quedó
+                    </div>
+                    <div className="tabular-nums font-medium mt-0.5">
                       {formatMoney(row.estimatedNetProfit)}
-                    </td>
-                    <td className="py-2.5 px-3.5 text-right">
-                      <MarginText marginPct={row.marginPct} />
-                    </td>
-                    <td className="py-2.5 px-3.5 text-right tabular-nums">
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-[var(--muted-foreground)]">Por día</div>
+                    <div className="tabular-nums font-medium mt-0.5">
                       {formatMoney(row.profitPerDay)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          />
         </Panel>
       </div>
 
       <Panel className="overflow-hidden mt-4">
         <PanelHeader title="Por cliente" />
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse">
-            <thead>
-              <tr className="border-b border-[var(--border)] text-xs font-medium text-[var(--muted-foreground)]">
-                <th className="py-2.5 px-3.5 text-left">Cliente</th>
-                <th className="py-2.5 px-3.5 text-right">Proyectos</th>
-                <th className="py-2.5 px-3.5 text-right">Servicios</th>
-                <th className="py-2.5 px-3.5 text-right">Cobrado</th>
-                <th className="py-2.5 px-3.5 text-right">Te quedó</th>
-                <th className="py-2.5 px-3.5 text-right">Saldo</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--border)]">
-              {clientRows.map(({ client, stats }) => (
-                <tr
-                  key={client.id}
-                  onClick={() => router.push(`/clientes/${client.id}`)}
-                  className="text-[13px] cursor-pointer hover:bg-[var(--sidebar)] transition-colors"
-                >
-                  <td className="py-2.5 px-3.5 font-medium">
+        <DataTable
+          data={clientRows}
+          columns={clientColumns}
+          keyExtractor={(r) => r.client.id}
+          onRowClick={(r) => router.push(`/clientes/${r.client.id}`)}
+          emptyText="Sin clientes registrados"
+          renderMobileCard={({ client, stats }) => (
+            <div className="space-y-1.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[13px] font-medium truncate">
                     {client.fullName}
-                  </td>
-                  <td className="py-2.5 px-3.5 text-right tabular-nums text-[var(--muted-foreground)]">
-                    {stats.projectCount}
-                  </td>
-                  <td className="py-2.5 px-3.5 text-right tabular-nums text-[var(--muted-foreground)]">
-                    {stats.totalServices}
-                  </td>
-                  <td className="py-2.5 px-3.5 text-right tabular-nums">
-                    {formatMoney(stats.totalCharged)}
-                  </td>
-                  <td className="py-2.5 px-3.5 text-right tabular-nums">
+                  </div>
+                  <div className="text-xs text-[var(--muted-foreground)] mt-0.5">
+                    {stats.projectCount} proy. · {stats.totalServices} serv.
+                  </div>
+                </div>
+                <div className="text-right shrink-0">
+                  <div className="text-[13px] font-semibold tabular-nums">
                     {formatMoney(stats.totalNetProfit)}
-                  </td>
-                  <td
-                    className="py-2.5 px-3.5 text-right tabular-nums"
-                    style={
-                      stats.pendingToCollect > 0
-                        ? { color: "var(--warning)" }
-                        : undefined
-                    }
+                  </div>
+                  <div className="text-[11px] text-[var(--muted-foreground)]">
+                    te quedó
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 text-xs text-[var(--muted-foreground)] tabular-nums">
+                <span>Cobrado {formatMoney(stats.totalCharged)}</span>
+                {stats.pendingToCollect > 0 ? (
+                  <span
+                    className="font-medium"
+                    style={{ color: "var(--warning)" }}
                   >
-                    {stats.pendingToCollect > 0 ? (
-                      formatMoney(stats.pendingToCollect)
-                    ) : (
-                      <span className="text-[var(--muted-foreground)]">—</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                    Saldo {formatMoney(stats.pendingToCollect)}
+                  </span>
+                ) : (
+                  <span>Al día</span>
+                )}
+              </div>
+            </div>
+          )}
+        />
       </Panel>
     </div>
   );

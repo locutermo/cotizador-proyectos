@@ -23,27 +23,27 @@ export function MobileHeader({ onMenuOpen }: { onMenuOpen: () => void }) {
 
   return (
     <header className="md:hidden h-14 shrink-0 flex items-center justify-between px-3 border-b border-[var(--border)] bg-[var(--card)]">
-      <div className="flex items-center gap-2 min-w-0">
+      <div className="flex items-center gap-1.5 min-w-0">
         <button
           type="button"
           onClick={onMenuOpen}
           aria-label="Abrir menú"
-          className="w-8 h-8 rounded-md flex items-center justify-center text-[var(--muted-foreground)] hover:bg-[var(--sidebar)] hover:text-[var(--foreground)] cursor-pointer"
+          className="-ml-1 w-10 h-10 rounded-md flex items-center justify-center text-[var(--muted-foreground)] hover:bg-[var(--sidebar)] hover:text-[var(--foreground)] cursor-pointer shrink-0"
         >
-          <List size={18} />
+          <List size={20} />
         </button>
         <span className="text-sm font-semibold truncate">
           {resolveTitle(pathname)}
         </span>
       </div>
-      <div className="flex items-center gap-1">
+      <div className="flex items-center gap-1 shrink-0">
         <button
           type="button"
           onClick={() => setCommandOpen(true)}
           aria-label="Buscar"
-          className="w-8 h-8 rounded-md flex items-center justify-center text-[var(--muted-foreground)] hover:bg-[var(--sidebar)] hover:text-[var(--foreground)] cursor-pointer"
+          className="w-10 h-10 rounded-md flex items-center justify-center text-[var(--muted-foreground)] hover:bg-[var(--sidebar)] hover:text-[var(--foreground)] cursor-pointer"
         >
-          <MagnifyingGlass size={17} />
+          <MagnifyingGlass size={18} />
         </button>
         <Button
           variant="primary"

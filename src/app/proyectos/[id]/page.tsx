@@ -11,15 +11,12 @@ import {
   Plus,
   Receipt,
   ShieldCheck,
-  Trash,
   UserCircle,
 } from "@/components/icons";
-import {
-  EXPENSE_CATEGORY_META,
-  PAYMENT_METHOD_LABELS,
-  PROJECT_STATUS_META,
-  SERVICE_STATUS_META,
-} from "@/components/shared/domain-meta";
+import { PROJECT_STATUS_META } from "@/components/shared/domain-meta";
+import { ExpensesList } from "@/components/shared/expenses-list";
+import { PaymentsList } from "@/components/shared/payments-list";
+import { ProjectServicesList } from "@/components/shared/project-services-list";
 import { Button } from "@/components/ui/button";
 import {
   EmptyState,
@@ -28,14 +25,14 @@ import {
   PanelHeader,
   StatusDot,
 } from "@/components/ui/primitives";
+import { ProgressBar } from "@/components/ui/progress-bar";
+import { Select } from "@/components/ui/select";
 import { useApp } from "@/contexts/app-context";
 import {
   calculateProjectFinancials,
   formatMoney,
-  formatQty,
   formatShortDate,
   formatShortDateWithYear,
-  serviceSubtotal,
 } from "@/domain/finance";
 import type { ProjectStatus, ServiceStatus } from "@/domain/types";
 
@@ -97,9 +94,10 @@ export default function ProyectoDetailPage() {
       ? Math.min(100, (fin.paidByClient / fin.totalCharged) * 100)
       : 0;
 
-  const catalogMap = new Map(snapshot.catalog.map((c) => [c.id, c]));
-
-  const cycleServiceStatus = async (serviceId: string, current: ServiceStatus) => {
+  const cycleServiceStatus = async (
+    serviceId: string,
+    current: ServiceStatus
+  ) => {
     const idx = SERVICE_STATUS_CYCLE.indexOf(current);
     const next = SERVICE_STATUS_CYCLE[(idx + 1) % SERVICE_STATUS_CYCLE.length];
     await updateProjectServiceStatus(project.id, serviceId, next);
@@ -120,24 +118,27 @@ export default function ProyectoDetailPage() {
         }
         actions={
           <>
-            <select
+            <Select
+              compact
               aria-label="Estado del proyecto"
               value={project.status}
               onChange={(e) => {
                 const next = e.target.value as ProjectStatus;
                 updateProjectStatus(project.id, next);
-                showToast(`Estado actualizado a ${PROJECT_STATUS_META[next].label}`);
+                showToast(
+                  `Estado actualizado a ${PROJECT_STATUS_META[next].label}`
+                );
               }}
-              className="h-8 px-2.5 rounded-md border border-[var(--border)] bg-[var(--card)] text-xs font-medium cursor-pointer focus:outline-none focus:border-[var(--brand)]"
+              className="w-auto min-w-[125px] bg-[var(--card)]"
             >
-              {(["en_curso", "terminado", "garantia", "cotizado"] as ProjectStatus[]).map(
-                (st) => (
-                  <option key={st} value={st}>
-                    {PROJECT_STATUS_META[st].label}
-                  </option>
-                )
-              )}
-            </select>
+              {(
+                ["en_curso", "terminado", "garantia", "cotizado"] as ProjectStatus[]
+              ).map((st) => (
+                <option key={st} value={st}>
+                  {PROJECT_STATUS_META[st].label}
+                </option>
+              ))}
+            </Select>
             <Button
               variant="outline"
               onClick={() => openDrawer("expense", { projectId: project.id })}
@@ -167,7 +168,7 @@ export default function ProyectoDetailPage() {
               label={PROJECT_STATUS_META[project.status].label}
               color={PROJECT_STATUS_META[project.status].color}
             />
-            {client && (
+            {client ? (
               <Link
                 href={`/clientes/${client.id}`}
                 className="inline-flex items-center gap-1.5 hover:text-[var(--foreground)] transition-colors"
@@ -175,7 +176,7 @@ export default function ProyectoDetailPage() {
                 <UserCircle size={14} />
                 {client.fullName}
               </Link>
-            )}
+            ) : null}
             <span className="inline-flex items-center gap-1.5">
               <MapPin size={14} />
               {project.address}, {project.commune}
@@ -196,9 +197,9 @@ export default function ProyectoDetailPage() {
                       workedDays: Math.max(0, Number(e.target.value) || 0),
                     })
                   }
-                  className="w-12 h-6 px-1.5 text-center rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] tabular-nums text-xs"
+                  className="w-12 h-7 sm:h-6 px-1.5 text-center rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] tabular-nums text-xs"
                 />
-                días trabajados
+                días
               </span>
             </span>
           </>
@@ -206,280 +207,8 @@ export default function ProyectoDetailPage() {
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
-        {/* Main Left 2 Columns */}
-        <div className="lg:col-span-2 space-y-4">
-          {/* Servicios */}
-          <Panel className="overflow-hidden">
-            <PanelHeader
-              title="Servicios"
-              right={
-                fin.pendingServicesCount > 0 ? (
-                  <span className="text-xs text-[var(--muted-foreground)]">
-                    {fin.pendingServicesCount} por hacer
-                  </span>
-                ) : (
-                  <span className="text-xs" style={{ color: "var(--success)" }}>
-                    Completo
-                  </span>
-                )
-              }
-            />
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse">
-                <thead>
-                  <tr className="border-b border-[var(--border)] text-xs font-medium text-[var(--muted-foreground)]">
-                    <th className="py-2.5 px-3.5 text-left">Servicio</th>
-                    <th className="py-2.5 px-3.5 text-right">Cantidad</th>
-                    <th className="py-2.5 px-3.5 text-right">Cobro unit.</th>
-                    <th className="py-2.5 px-3.5 text-right">Maestro unit.</th>
-                    <th className="py-2.5 px-3.5 text-left">Estado</th>
-                    <th className="py-2.5 px-3.5 text-right">Subtotal</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--border)]">
-                  {project.services.map((srv) => {
-                    const cat = srv.catalogId
-                      ? catalogMap.get(srv.catalogId)
-                      : undefined;
-                    const diffRef = Boolean(
-                      cat &&
-                        cat.referencePrice > 0 &&
-                        srv.unitPrice !== cat.referencePrice
-                    );
-                    const sst = SERVICE_STATUS_META[srv.status];
-                    return (
-                      <tr key={srv.id} className="text-[13px]">
-                        <td className="py-2.5 px-3.5">
-                          <div>{srv.name}</div>
-                          {srv.note && (
-                            <div className="text-xs text-[var(--muted-foreground)] mt-0.5">
-                              {srv.note}
-                            </div>
-                          )}
-                        </td>
-                        <td className="py-2.5 px-3.5 text-right tabular-nums text-[var(--muted-foreground)] whitespace-nowrap">
-                          {formatQty(srv.qty)} {srv.unit}
-                        </td>
-                        <td className="py-2.5 px-3.5 text-right tabular-nums">
-                          <div
-                            className={
-                              diffRef
-                                ? "font-medium"
-                                : "text-[var(--muted-foreground)]"
-                            }
-                          >
-                            {formatMoney(srv.unitPrice)}
-                          </div>
-                          {diffRef && cat && (
-                            <div className="text-xs text-[var(--muted-foreground)]">
-                              Ref. {formatMoney(cat.referencePrice)}
-                            </div>
-                          )}
-                        </td>
-                        <td className="py-2.5 px-3.5 text-right tabular-nums text-[var(--muted-foreground)]">
-                          {srv.workerUnitCost > 0
-                            ? formatMoney(srv.workerUnitCost)
-                            : "—"}
-                        </td>
-                        <td className="py-2.5 px-3.5">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              cycleServiceStatus(srv.id, srv.status)
-                            }
-                            title="Cambiar estado"
-                            className="px-2 py-1 -ml-2 rounded hover:bg-[var(--sidebar)] cursor-pointer transition-colors"
-                          >
-                            <StatusDot label={sst.label} color={sst.color} />
-                          </button>
-                        </td>
-                        <td className="py-2.5 px-3.5 text-right tabular-nums">
-                          {formatMoney(serviceSubtotal(srv))}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-                <tfoot>
-                  <tr className="border-t border-[var(--border)] text-[13px]">
-                    <td colSpan={5} className="py-2.5 px-3.5 font-medium">
-                      Total
-                    </td>
-                    <td className="py-2.5 px-3.5 text-right tabular-nums font-semibold">
-                      {formatMoney(fin.totalCharged)}
-                    </td>
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
-          </Panel>
-
-          {/* Gastos */}
-          <Panel className="overflow-hidden">
-            <PanelHeader
-              title="Gastos"
-              right={
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() =>
-                    openDrawer("expense", { projectId: project.id })
-                  }
-                >
-                  <Plus size={13} />
-                  Agregar
-                </Button>
-              }
-            />
-            {projectExpenses.length > 0 ? (
-              <div className="overflow-x-auto">
-                <table className="w-full border-collapse">
-                  <thead>
-                    <tr className="border-b border-[var(--border)] text-xs font-medium text-[var(--muted-foreground)]">
-                      <th className="py-2.5 px-3.5 text-left">Fecha</th>
-                      <th className="py-2.5 px-3.5 text-left">Detalle</th>
-                      <th className="py-2.5 px-3.5 text-left">Tipo</th>
-                      <th className="py-2.5 px-3.5 text-right">Monto</th>
-                      <th className="py-2.5 px-2 w-9" />
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--border)]">
-                    {projectExpenses.map((exp) => {
-                      const catMeta = EXPENSE_CATEGORY_META[exp.category];
-                      const CatIcon = catMeta.icon;
-                      return (
-                        <tr key={exp.id} className="text-[13px]">
-                          <td className="py-2.5 px-3.5 text-[var(--muted-foreground)] whitespace-nowrap">
-                            {formatShortDate(exp.date)}
-                          </td>
-                          <td className="py-2.5 px-3.5">
-                            <div>{exp.detail}</div>
-                            {exp.vendor && (
-                              <div className="text-xs text-[var(--muted-foreground)] mt-0.5">
-                                {exp.vendor}
-                              </div>
-                            )}
-                          </td>
-                          <td className="py-2.5 px-3.5">
-                            <span className="inline-flex items-center gap-1.5 text-xs text-[var(--muted-foreground)] whitespace-nowrap">
-                              <CatIcon size={14} />
-                              {catMeta.label}
-                            </span>
-                          </td>
-                          <td
-                            className={`py-2.5 px-3.5 text-right tabular-nums ${
-                              exp.category === "garantia"
-                                ? "text-[var(--muted-foreground)]"
-                                : ""
-                            }`}
-                          >
-                            {formatMoney(exp.amount)}
-                          </td>
-                          <td className="py-2.5 px-2 text-right">
-                            <button
-                              type="button"
-                              aria-label="Eliminar gasto"
-                              onClick={() => {
-                                deleteExpense(exp.id);
-                                showToast("Gasto eliminado");
-                              }}
-                              className="w-7 h-7 rounded-md inline-flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--error)] hover:bg-[var(--sidebar)] cursor-pointer"
-                            >
-                              <Trash size={14} />
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                  <tfoot>
-                    <tr className="border-t border-[var(--border)] text-[13px]">
-                      <td colSpan={3} className="py-2.5 px-3.5 font-medium">
-                        Total gastos del proyecto
-                      </td>
-                      <td className="py-2.5 px-3.5 text-right tabular-nums font-semibold">
-                        {formatMoney(fin.totalExpenses)}
-                      </td>
-                      <td />
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
-            ) : (
-              <EmptyState text="Sin gastos registrados" />
-            )}
-          </Panel>
-
-          {/* Cobros */}
-          <Panel className="overflow-hidden">
-            <PanelHeader
-              title="Cobros"
-              right={
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() =>
-                    openDrawer("payment", { projectId: project.id })
-                  }
-                >
-                  <Plus size={13} />
-                  Agregar
-                </Button>
-              }
-            />
-            {projectPayments.length > 0 ? (
-              <div className="overflow-x-auto">
-                <table className="w-full border-collapse">
-                  <thead>
-                    <tr className="border-b border-[var(--border)] text-xs font-medium text-[var(--muted-foreground)]">
-                      <th className="py-2.5 px-3.5 text-left">Fecha</th>
-                      <th className="py-2.5 px-3.5 text-left">Medio</th>
-                      <th className="py-2.5 px-3.5 text-left">Nota</th>
-                      <th className="py-2.5 px-3.5 text-right">Monto</th>
-                      <th className="py-2.5 px-2 w-9" />
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--border)]">
-                    {projectPayments.map((pay) => (
-                      <tr key={pay.id} className="text-[13px]">
-                        <td className="py-2.5 px-3.5 text-[var(--muted-foreground)] whitespace-nowrap">
-                          {formatShortDate(pay.date)}
-                        </td>
-                        <td className="py-2.5 px-3.5">
-                          {PAYMENT_METHOD_LABELS[pay.method]}
-                        </td>
-                        <td className="py-2.5 px-3.5 text-[var(--muted-foreground)]">
-                          {pay.note || "—"}
-                        </td>
-                        <td className="py-2.5 px-3.5 text-right tabular-nums">
-                          {formatMoney(pay.amount)}
-                        </td>
-                        <td className="py-2.5 px-2 text-right">
-                          <button
-                            type="button"
-                            aria-label="Eliminar cobro"
-                            onClick={() => {
-                              deletePayment(pay.id);
-                              showToast("Cobro eliminado");
-                            }}
-                            className="w-7 h-7 rounded-md inline-flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--error)] hover:bg-[var(--sidebar)] cursor-pointer"
-                          >
-                            <Trash size={14} />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <EmptyState text="Sin cobros registrados" />
-            )}
-          </Panel>
-        </div>
-
-        {/* Sticky Right Column: Resultado & Cobro al cliente */}
-        <div className="space-y-4 lg:sticky lg:top-6">
+        {/* Financial Summary First on Mobile & Tablet? Keeps right sticky on lg, top summary visible fast */}
+        <div className="order-first lg:order-last space-y-4 lg:sticky lg:top-6">
           <Panel className="p-4 text-[13px]">
             <h2 className="text-[13px] font-semibold mb-3">Resultado</h2>
 
@@ -586,15 +315,7 @@ export default function ProyectoDetailPage() {
                 {Math.round(paidPct)}%
               </span>
             </div>
-            <div className="h-1.5 rounded-full bg-[var(--background)] overflow-hidden">
-              <div
-                className="h-full transition-all"
-                style={{
-                  width: `${paidPct}%`,
-                  backgroundColor: "var(--success)",
-                }}
-              />
-            </div>
+            <ProgressBar percent={paidPct} color="var(--success)" />
             <div className="mt-3 space-y-1.5">
               <div className="flex justify-between gap-3">
                 <span>Recibido</span>
@@ -618,6 +339,84 @@ export default function ProyectoDetailPage() {
                 </span>
               </div>
             </div>
+          </Panel>
+        </div>
+
+        {/* Left 2 Columns: Services, Expenses, Payments */}
+        <div className="lg:col-span-2 space-y-4">
+          <Panel className="overflow-hidden">
+            <PanelHeader
+              title="Servicios"
+              right={
+                fin.pendingServicesCount > 0 ? (
+                  <span className="text-xs text-[var(--muted-foreground)]">
+                    {fin.pendingServicesCount} por hacer
+                  </span>
+                ) : (
+                  <span className="text-xs" style={{ color: "var(--success)" }}>
+                    Completo
+                  </span>
+                )
+              }
+            />
+            <ProjectServicesList
+              services={project.services}
+              catalog={snapshot.catalog}
+              mode="detailed"
+              onCycleStatus={cycleServiceStatus}
+            />
+          </Panel>
+
+          <Panel className="overflow-hidden">
+            <PanelHeader
+              title="Gastos"
+              right={
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() =>
+                    openDrawer("expense", { projectId: project.id })
+                  }
+                >
+                  <Plus size={13} />
+                  Agregar
+                </Button>
+              }
+            />
+            <ExpensesList
+              expenses={projectExpenses}
+              footerLabel="Total gastos del proyecto"
+              footerAmount={fin.totalExpenses}
+              onDelete={(id) => {
+                deleteExpense(id);
+                showToast("Gasto eliminado");
+              }}
+            />
+          </Panel>
+
+          <Panel className="overflow-hidden">
+            <PanelHeader
+              title="Cobros"
+              right={
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() =>
+                    openDrawer("payment", { projectId: project.id })
+                  }
+                >
+                  <Plus size={13} />
+                  Agregar
+                </Button>
+              }
+            />
+            <PaymentsList
+              payments={projectPayments}
+              onDelete={(id) => {
+                deletePayment(id);
+                showToast("Cobro eliminado");
+              }}
+            />
           </Panel>
         </div>
       </div>

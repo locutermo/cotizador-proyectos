@@ -77,3 +77,14 @@ export type ProjectInput = z.infer<typeof projectInputSchema>;
 export type ExpenseInput = z.infer<typeof expenseInputSchema>;
 export type PaymentInput = z.infer<typeof paymentInputSchema>;
 export type WorkOrderInput = z.infer<typeof workOrderInputSchema>;
+
+export function extractFieldErrors(error: z.ZodError): Record<string, string> {
+  const fieldErrors: Record<string, string> = {};
+  for (const issue of error.issues) {
+    const key = String(issue.path[0] ?? "");
+    if (key && !fieldErrors[key]) {
+      fieldErrors[key] = issue.message;
+    }
+  }
+  return fieldErrors;
+}

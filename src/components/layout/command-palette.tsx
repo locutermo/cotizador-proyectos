@@ -118,7 +118,7 @@ function CommandPaletteDialog() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[12vh] px-4 bg-black/45"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-[6vh] sm:pt-[12vh] px-3.5 sm:px-4 bg-black/45"
       onClick={(e) => {
         if (e.target === e.currentTarget) setCommandOpen(false);
       }}
@@ -160,7 +160,7 @@ function CommandPaletteDialog() {
               }
             }}
             placeholder="Buscar cliente, proyecto o acción"
-            className="flex-1 bg-transparent text-sm focus:outline-none text-[var(--foreground)]"
+            className="flex-1 bg-transparent text-base sm:text-sm focus:outline-none text-[var(--foreground)]"
           />
           <span className="text-xs text-[var(--muted-foreground)] border border-[var(--border)] rounded px-1.5 py-0.5">
             Esc
@@ -177,7 +177,7 @@ function CommandPaletteDialog() {
                   type="button"
                   onMouseEnter={() => setHighlighted(idx)}
                   onClick={() => execute(item)}
-                  className={`w-full h-9 px-2.5 rounded-md flex items-center gap-2.5 text-[13px] text-left cursor-pointer ${
+                  className={`w-full h-10 sm:h-9 px-2.5 rounded-md flex items-center gap-2.5 text-[13px] text-left cursor-pointer ${
                     idx === activeIdx ? "bg-[var(--sidebar)]" : ""
                   }`}
                 >

@@ -2,15 +2,9 @@
 
 import * as React from "react";
 import { useSearchParams } from "next/navigation";
-import {
-  ChatCircle,
-  Check,
-  Copy,
-  MapPin,
-  Phone,
-  Warning,
-} from "@/components/icons";
+import { Check, Copy, MapPin, Phone, Warning } from "@/components/icons";
 import { SERVICE_STATUS_META } from "@/components/shared/domain-meta";
+import { WhatsAppButton } from "@/components/shared/whatsapp-button";
 import { Button } from "@/components/ui/button";
 import { Combobox, type ComboboxOption } from "@/components/ui/combobox";
 import { MoneyInput } from "@/components/ui/money-input";
@@ -23,6 +17,7 @@ import {
   StatusDot,
   TextInput,
 } from "@/components/ui/primitives";
+import { Select } from "@/components/ui/select";
 import { useApp } from "@/contexts/app-context";
 import {
   calculateProjectFinancials,
@@ -32,7 +27,6 @@ import {
 } from "@/domain/finance";
 import type { Project } from "@/domain/types";
 import {
-  buildWhatsAppUrl,
   buildWorkerWhatsAppMessage,
   calculateSuggestedVisitPay,
 } from "@/domain/work-orders";
@@ -110,8 +104,6 @@ function VisitasWorkspace({
     agreedPay,
   });
 
-  const waHref = buildWhatsAppUrl(selectedWorker?.phone ?? "", message);
-
   const toggleService = (serviceId: string) => {
     const next = { ...selectedIds, [serviceId]: !selectedIds[serviceId] };
     setSelectedIds(next);
@@ -185,11 +177,11 @@ function VisitasWorkspace({
       <PageHeader
         title="Visitas"
         actions={
-          <select
+          <Select
             aria-label="Proyecto"
             value={project.id}
             onChange={(e) => onChangeProject(e.target.value)}
-            className="h-9 px-2.5 rounded-md border border-[var(--border)] bg-[var(--card)] text-[13px] min-w-[260px] focus:outline-none focus:border-[var(--brand)]"
+            className="w-full sm:w-auto sm:min-w-[260px] bg-[var(--card)]"
           >
             {snapshot.projects.map((p) => {
               const pendCount = p.services.filter(
@@ -201,7 +193,7 @@ function VisitasWorkspace({
                 </option>
               );
             })}
-          </select>
+          </Select>
         }
       />
 
@@ -389,15 +381,11 @@ function VisitasWorkspace({
                 {copied ? <Check size={15} /> : <Copy size={15} />}
                 {copied ? "Copiado" : "Copiar"}
               </Button>
-              <a
-                href={waHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex-1 inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-md text-[13px] font-medium border border-[var(--border)] bg-[var(--card)] hover:border-[var(--muted-foreground)] transition-colors"
-              >
-                <ChatCircle size={15} />
-                WhatsApp
-              </a>
+              <WhatsAppButton
+                phone={selectedWorker?.phone ?? ""}
+                message={message}
+                className="flex-1"
+              />
             </div>
           </Panel>
         </div>

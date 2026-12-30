@@ -9,6 +9,8 @@ import {
   Users,
   Wrench,
 } from "@/components/icons";
+import type { ComboboxOption } from "@/components/ui/combobox";
+import { ALL_COMMUNES } from "@/domain/communes";
 import type {
   ClientType,
   ExpenseCategory,
@@ -17,6 +19,14 @@ import type {
   ServiceStatus,
   ServiceUnit,
 } from "@/domain/types";
+
+export const COMMUNE_COMBOBOX_OPTIONS: ComboboxOption[] = ALL_COMMUNES.map(
+  (c) => ({
+    id: c.id,
+    label: c.label,
+    sub: c.region,
+  })
+);
 
 export const SERVICE_UNITS: readonly ServiceUnit[] = [
   "m²",

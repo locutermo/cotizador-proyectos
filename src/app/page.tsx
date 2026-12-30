@@ -254,10 +254,10 @@ export default function HomePage() {
                       {part.label}
                     </span>
                   </td>
-                  <td className="py-1.5 text-right tabular-nums">
+                  <td className="py-1.5 text-right tabular-nums whitespace-nowrap">
                     {formatMoney(part.value)}
                   </td>
-                  <td className="py-1.5 text-right tabular-nums text-[var(--muted-foreground)] w-12">
+                  <td className="py-1.5 text-right tabular-nums whitespace-nowrap text-[var(--muted-foreground)] w-12">
                     {formatPct(part.value, totals.totalCharged)}
                   </td>
                 </tr>
@@ -280,31 +280,39 @@ export default function HomePage() {
               {pendingActions.slice(0, 5).map((item) => (
                 <li
                   key={item.id}
-                  className="px-4 py-3 flex items-center gap-3 border-b border-[var(--border)] last:border-0"
+                  className="px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3 border-b border-[var(--border)] last:border-0"
                 >
-                  <span
-                    style={{
-                      color:
-                        item.kind === "visit"
-                          ? "var(--warning)"
-                          : "var(--muted-foreground)",
-                    }}
-                  >
-                    {item.kind === "visit" ? (
-                      <MapPin size={16} />
-                    ) : (
-                      <CreditCard size={16} />
-                    )}
-                  </span>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-[13px] font-medium truncate">
-                      {item.title}
-                    </div>
-                    <div className="text-xs text-[var(--muted-foreground)]">
-                      {item.text}
+                  <div className="flex items-start gap-2.5 flex-1 min-w-0">
+                    <span
+                      className="mt-0.5 shrink-0"
+                      style={{
+                        color:
+                          item.kind === "visit"
+                            ? "var(--warning)"
+                            : "var(--muted-foreground)",
+                      }}
+                    >
+                      {item.kind === "visit" ? (
+                        <MapPin size={16} />
+                      ) : (
+                        <CreditCard size={16} />
+                      )}
+                    </span>
+                    <div className="flex-1 min-w-0">
+                      <div className="text-[13px] font-medium truncate">
+                        {item.title}
+                      </div>
+                      <div className="text-xs text-[var(--muted-foreground)]">
+                        {item.text}
+                      </div>
                     </div>
                   </div>
-                  <Button variant="outline" size="sm" onClick={item.onAction}>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={item.onAction}
+                    className="self-end sm:self-center shrink-0"
+                  >
                     {item.actionLabel}
                   </Button>
                 </li>

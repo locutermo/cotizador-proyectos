@@ -58,8 +58,8 @@ export const MoneyInput = React.forwardRef<HTMLInputElement, MoneyInputProps>(
           }}
           className={cn(
             "w-full rounded-md border bg-[var(--background)] text-[var(--foreground)] tabular-nums pl-6 pr-2.5 transition-shadow focus:outline-none focus:border-[var(--brand)] focus:ring-2 focus:ring-[var(--brand-soft)]",
-            size === "sm" && "h-8 text-[13px]",
-            size === "md" && "h-9 text-[13px]",
+            size === "sm" && "h-9 sm:h-8 text-sm sm:text-[13px]",
+            size === "md" && "h-10 sm:h-9 text-base sm:text-[13px]",
             size === "lg" && "h-11 text-lg font-semibold",
             align === "right" && "text-right",
             invalid

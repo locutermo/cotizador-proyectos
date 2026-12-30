@@ -4,8 +4,10 @@ import * as React from "react";
 import { EXPENSE_CATEGORY_META } from "@/components/shared/domain-meta";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
+import { FilterChips } from "@/components/ui/filter-chips";
 import { MoneyInput } from "@/components/ui/money-input";
 import { Field, TextInput } from "@/components/ui/primitives";
+import { Select } from "@/components/ui/select";
 import { useApp } from "@/contexts/app-context";
 import {
   calculateProjectFinancials,
@@ -13,17 +15,23 @@ import {
   formatMoney,
 } from "@/domain/finance";
 import type { ExpenseCategory } from "@/domain/types";
-import { cn, todayIsoDate } from "@/lib/utils";
-import { expenseInputSchema } from "@/lib/validation";
+import { todayIsoDate } from "@/lib/utils";
+import { expenseInputSchema, extractFieldErrors } from "@/lib/validation";
 
-const CATEGORIES: ExpenseCategory[] = [
-  "materiales",
-  "mano_obra",
-  "traslado",
-  "herramientas",
-  "otros",
-  "garantia",
-];
+const CATEGORY_OPTIONS = (
+  [
+    "materiales",
+    "mano_obra",
+    "traslado",
+    "herramientas",
+    "otros",
+    "garantia",
+  ] as ExpenseCategory[]
+).map((cat) => ({
+  value: cat,
+  label: EXPENSE_CATEGORY_META[cat].label,
+  icon: EXPENSE_CATEGORY_META[cat].icon,
+}));
 
 export function ExpenseDrawer() {
   const { snapshot, drawer, closeDrawer, createExpense, showToast } = useApp();
@@ -82,12 +90,7 @@ export function ExpenseDrawer() {
     });
 
     if (!parsed.success) {
-      const nextErrors: Record<string, string> = {};
-      for (const issue of parsed.error.issues) {
-        const key = String(issue.path[0] ?? "");
-        if (key && !nextErrors[key]) nextErrors[key] = issue.message;
-      }
-      setErrors(nextErrors);
+      setErrors(extractFieldErrors(parsed.error));
       return;
     }
 
@@ -133,49 +136,27 @@ export function ExpenseDrawer() {
       }
     >
       <Field id="ex-project" label="Proyecto" error={errors.projectId}>
-        <select
+        <Select
           id="ex-project"
           value={projectId}
           onChange={(e) => setProjectId(e.target.value)}
-          className="w-full h-9 px-2.5 rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] text-[13px] focus:outline-none focus:border-[var(--brand)] focus:ring-2 focus:ring-[var(--brand-soft)]"
         >
           {snapshot.projects.map((p) => (
             <option key={p.id} value={p.id}>
               {p.title} · {clientMap.get(p.clientId) ?? ""}
             </option>
           ))}
-        </select>
+        </Select>
       </Field>
 
       <div>
         <div className="block text-xs font-medium mb-1.5">Tipo</div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-          {CATEGORIES.map((cat) => {
-            const meta = EXPENSE_CATEGORY_META[cat];
-            const Icon = meta.icon;
-            const active = category === cat;
-            return (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setCategory(cat)}
-                className={cn(
-                  "h-8 px-2.5 rounded-md border text-xs flex items-center gap-1.5 text-left cursor-pointer transition-colors",
-                  active
-                    ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand)] font-medium"
-                    : "border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--muted-foreground)]"
-                )}
-              >
-                <Icon
-                  size={15}
-                  weight={active ? "duotone" : "regular"}
-                  className="shrink-0"
-                />
-                <span className="truncate">{meta.label}</span>
-              </button>
-            );
-          })}
-        </div>
+        <FilterChips
+          layout="grid"
+          value={category}
+          onChange={setCategory}
+          options={CATEGORY_OPTIONS}
+        />
         {isWarranty && (
           <div className="text-xs text-[var(--muted-foreground)] mt-1.5">
             Se descuenta del fondo para arreglos, no de la ganancia del proyecto.

@@ -238,7 +238,8 @@ export function AppSidebar({
             aria-current={homeActive ? "page" : undefined}
             title={isCol ? "Inicio" : undefined}
             className={cn(
-              "relative flex items-center gap-2.5 h-8 px-2.5 rounded-md text-[13px] transition-colors",
+              "relative flex items-center gap-2.5 px-2.5 rounded-md text-[13px] transition-colors",
+              isMobile ? "h-10" : "h-8",
               isCol && "justify-center px-0",
               homeActive
                 ? "bg-[var(--brand-soft)] text-[var(--foreground)] font-medium"
@@ -346,6 +347,13 @@ export function AppSidebar({
                           weight={active ? "duotone" : "regular"}
                           className={cn(active && "text-[var(--brand)]")}
                         />
+                        {item.showPendingBadge && unassignedCount > 0 && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute top-1 right-1.5 w-2 h-2 rounded-full"
+                            style={{ backgroundColor: "var(--warning)" }}
+                          />
+                        )}
                       </Link>
                     );
                   })}
@@ -388,7 +396,8 @@ export function AppSidebar({
                           onClick={isMobile ? onMobileClose : undefined}
                           aria-current={active ? "page" : undefined}
                           className={cn(
-                            "relative flex items-center gap-2.5 h-8 px-2.5 rounded-md text-[13px] transition-colors",
+                            "relative flex items-center gap-2.5 px-2.5 rounded-md text-[13px] transition-colors",
+                            isMobile ? "h-10" : "h-8",
                             active
                               ? "bg-[var(--brand-soft)] text-[var(--foreground)] font-medium"
                               : "text-[var(--muted-foreground)] hover:bg-[var(--card)] hover:text-[var(--foreground)]"
@@ -431,7 +440,12 @@ export function AppSidebar({
         </nav>
 
         {/* Footer: User Profile + Theme Toggle */}
-        <div className="p-2.5 border-t border-[var(--border)] shrink-0">
+        <div
+          className={cn(
+            "p-2.5 border-t border-[var(--border)] shrink-0",
+            isMobile && "pb-[calc(0.625rem+env(safe-area-inset-bottom))]"
+          )}
+        >
           <div
             className={cn(
               "flex items-center gap-2",
@@ -472,7 +486,7 @@ export function AppSidebar({
     <>
       <aside
         className={cn(
-          "hidden md:flex flex-col shrink-0 h-screen bg-[var(--sidebar)] border-r border-[var(--border)] transition-[width] duration-200 overflow-hidden",
+          "hidden md:flex flex-col shrink-0 h-dvh bg-[var(--sidebar)] border-r border-[var(--border)] transition-[width] duration-200 overflow-hidden",
           collapsed ? "w-[64px]" : "w-[248px]"
         )}
       >

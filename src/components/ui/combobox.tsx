@@ -184,7 +184,7 @@ export function Combobox({
         }}
         onKeyDown={handleKeyDown}
         className={cn(
-          "w-full h-9 pl-2.5 pr-7 rounded-md border bg-[var(--background)] text-[var(--foreground)] text-[13px] transition-shadow focus:outline-none focus:border-[var(--brand)] focus:ring-2 focus:ring-[var(--brand-soft)]",
+          "w-full h-10 sm:h-9 pl-2.5 pr-7 rounded-md border bg-[var(--background)] text-[var(--foreground)] text-base sm:text-[13px] transition-shadow focus:outline-none focus:border-[var(--brand)] focus:ring-2 focus:ring-[var(--brand-soft)]",
           invalid
             ? "border-[var(--error)] ring-2 ring-[var(--error)]/15"
             : "border-[var(--border)]"

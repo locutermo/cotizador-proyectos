@@ -3,14 +3,16 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Plus, X } from "@/components/icons";
-import { SERVICE_UNITS } from "@/components/shared/domain-meta";
+import {
+  COMMUNE_COMBOBOX_OPTIONS,
+  SERVICE_UNITS,
+} from "@/components/shared/domain-meta";
 import { Button } from "@/components/ui/button";
 import { Combobox, type ComboboxOption } from "@/components/ui/combobox";
 import { Drawer } from "@/components/ui/drawer";
 import { MoneyInput } from "@/components/ui/money-input";
 import { Field, TextInput } from "@/components/ui/primitives";
 import { useApp, type PendingProjectDraft } from "@/contexts/app-context";
-import { ALL_COMMUNES } from "@/domain/communes";
 import {
   daysBetween,
   formatMoney,
@@ -18,13 +20,7 @@ import {
   serviceSubtotal,
 } from "@/domain/finance";
 import { addDaysIsoDate, todayIsoDate } from "@/lib/utils";
-import { projectInputSchema } from "@/lib/validation";
-
-const COMMUNE_OPTIONS: ComboboxOption[] = ALL_COMMUNES.map((c) => ({
-  id: c.id,
-  label: c.label,
-  sub: c.region,
-}));
+import { extractFieldErrors, projectInputSchema } from "@/lib/validation";
 
 interface DraftServiceRow {
   rowKey: string;
@@ -304,13 +300,7 @@ export function ProjectDrawer() {
     });
 
     if (!parsed.success || total <= 0) {
-      const nextErrors: Record<string, string> = {};
-      if (!parsed.success) {
-        for (const issue of parsed.error.issues) {
-          const key = String(issue.path[0] ?? "");
-          if (key && !nextErrors[key]) nextErrors[key] = issue.message;
-        }
-      }
+      const nextErrors = parsed.success ? {} : extractFieldErrors(parsed.error);
       if (total <= 0) {
         nextErrors.total = "Ingresa un cobro mayor a $0 en al menos un servicio";
       }
@@ -444,7 +434,7 @@ export function ProjectDrawer() {
               id="pj-commune"
               value={commune}
               displayValue={commune}
-              options={COMMUNE_OPTIONS}
+              options={COMMUNE_COMBOBOX_OPTIONS}
               placeholder="Buscar comuna..."
               onSelect={(opt) => setCommune(opt.id)}
               onClear={() => setCommune("")}
@@ -508,7 +498,7 @@ export function ProjectDrawer() {
               className="rounded-md border border-[var(--border)] p-3 space-y-2.5"
             >
               <div className="grid grid-cols-12 gap-2 items-start">
-                <div className="col-span-12 sm:col-span-4">
+                <div className="col-span-10 sm:col-span-4">
                   <label className="block sm:hidden text-xs font-medium mb-1.5">
                     Servicio
                   </label>
@@ -527,7 +517,20 @@ export function ProjectDrawer() {
                   />
                 </div>
 
-                <div className="col-span-4 sm:col-span-2">
+                <div className="col-span-2 sm:col-span-1 sm:order-last pt-6 sm:pt-0 h-10 sm:h-9 flex items-center justify-end">
+                  {services.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveRow(idx)}
+                      aria-label="Quitar servicio"
+                      className="w-9 h-9 sm:w-8 sm:h-8 rounded-md flex items-center justify-center text-[var(--muted-foreground)] hover:bg-[var(--sidebar)] hover:text-[var(--foreground)] cursor-pointer"
+                    >
+                      <X size={15} />
+                    </button>
+                  )}
+                </div>
+
+                <div className="col-span-5 sm:col-span-2">
                   <label className="block sm:hidden text-xs font-medium mb-1.5">
                     Cantidad
                   </label>
@@ -550,7 +553,7 @@ export function ProjectDrawer() {
                   </div>
                 </div>
 
-                <div className="col-span-4 sm:col-span-3">
+                <div className="col-span-7 sm:col-span-3">
                   <label className="block sm:hidden text-xs font-medium mb-1.5">
                     Cobro unit.
                   </label>
@@ -582,26 +585,13 @@ export function ProjectDrawer() {
                   )}
                 </div>
 
-                <div className="col-span-3 sm:col-span-2">
-                  <label className="block sm:hidden text-xs font-medium mb-1.5 text-right">
+                <div className="col-span-12 sm:col-span-2 flex items-center justify-between sm:justify-end sm:h-9 pt-1 sm:pt-0 border-t border-[var(--border)] sm:border-0">
+                  <span className="text-xs text-[var(--muted-foreground)] sm:hidden">
                     Subtotal
-                  </label>
-                  <div className="h-9 flex items-center justify-end tabular-nums text-[13px] font-medium">
+                  </span>
+                  <div className="tabular-nums text-[13px] font-medium">
                     {formatMoney(serviceSubtotal(row))}
                   </div>
-                </div>
-
-                <div className="col-span-1 h-9 flex items-center justify-end">
-                  {services.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveRow(idx)}
-                      aria-label="Quitar servicio"
-                      className="w-8 h-8 rounded-md flex items-center justify-center text-[var(--muted-foreground)] hover:bg-[var(--sidebar)] hover:text-[var(--foreground)] cursor-pointer"
-                    >
-                      <X size={15} />
-                    </button>
-                  )}
                 </div>
               </div>
 

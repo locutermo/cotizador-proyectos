@@ -6,11 +6,12 @@ import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
 import { MoneyInput } from "@/components/ui/money-input";
 import { Field, SegmentedControl, TextInput } from "@/components/ui/primitives";
+import { Select } from "@/components/ui/select";
 import { useApp } from "@/contexts/app-context";
 import { calculateProjectFinancials, formatMoney } from "@/domain/finance";
 import type { PaymentMethod } from "@/domain/types";
 import { todayIsoDate } from "@/lib/utils";
-import { paymentInputSchema } from "@/lib/validation";
+import { extractFieldErrors, paymentInputSchema } from "@/lib/validation";
 
 export function PaymentDrawer() {
   const { snapshot, drawer, closeDrawer, createPayment, showToast } = useApp();
@@ -66,12 +67,7 @@ export function PaymentDrawer() {
     });
 
     if (!parsed.success) {
-      const nextErrors: Record<string, string> = {};
-      for (const issue of parsed.error.issues) {
-        const key = String(issue.path[0] ?? "");
-        if (key && !nextErrors[key]) nextErrors[key] = issue.message;
-      }
-      setErrors(nextErrors);
+      setErrors(extractFieldErrors(parsed.error));
       return;
     }
 
@@ -113,11 +109,10 @@ export function PaymentDrawer() {
       }
     >
       <Field id="pg-project" label="Proyecto" error={errors.projectId}>
-        <select
+        <Select
           id="pg-project"
           value={projectId}
           onChange={(e) => handleProjectChange(e.target.value)}
-          className="w-full h-9 px-2.5 rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] text-[13px] focus:outline-none focus:border-[var(--brand)] focus:ring-2 focus:ring-[var(--brand-soft)]"
         >
           {snapshot.projects.map((p) => {
             const bal = projectBalances.get(p.id)?.pending ?? 0;
@@ -127,7 +122,7 @@ export function PaymentDrawer() {
               </option>
             );
           })}
-        </select>
+        </Select>
       </Field>
 
       <div>
