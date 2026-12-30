@@ -1,26 +1,66 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #f7f8f9;
+  --card: #ffffff;
+  --sidebar: #f1f3f5;
+  --border: #e2e6ea;
+  --foreground: #11161b;
+  --muted-foreground: #5f6b76;
+  --brand: #0b6e79;
+  --brand-hover: #095b65;
+  --brand-soft: rgba(11, 110, 121, 0.11);
+  --success: #15803d;
+  --warning: #b45309;
+  --error: #dc2626;
+  --chart-1: #3b82f6;
+  --chart-2: #6366f1;
+  --chart-4: #94a3b8;
+}
+
+.dark {
+  --background: #0d1014;
+  --card: #13181e;
+  --sidebar: #10141a;
+  --border: #232b35;
+  --foreground: #eef2f6;
+  --muted-foreground: #8f9ba8;
+  --brand: #138a97;
+  --brand-hover: #18a0af;
+  --brand-soft: rgba(19, 138, 151, 0.16);
+  --success: #22c55e;
+  --warning: #f59e0b;
+  --error: #ef4444;
+  --chart-1: #60a5fa;
+  --chart-2: #818cf8;
+  --chart-4: #64748b;
 }
 
 @theme inline {
   --color-background: var(--background);
+  --color-card: var(--card);
+  --color-sidebar: var(--sidebar);
+  --color-border: var(--border);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-brand: var(--brand);
+  --font-sans: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
+html,
 body {
-  background: var(--background);
+  background-color: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+input[type="checkbox"],
+input[type="range"] {
+  accent-color: var(--brand);
 }

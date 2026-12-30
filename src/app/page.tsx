@@ -1,69 +1,342 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import * as React from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { CaretRight, CreditCard, MapPin } from "@/components/icons";
+import { ProjectsTable } from "@/components/shared/projects-table";
+import { Button } from "@/components/ui/button";
+import {
+  EmptyState,
+  PageHeader,
+  Panel,
+  PanelHeader,
+  SegmentedControl,
+  StatGrid,
+} from "@/components/ui/primitives";
+import { useApp } from "@/contexts/app-context";
+import {
+  calculateProjectFinancials,
+  calculateWarrantyFund,
+  formatMoney,
+  formatPct,
+} from "@/domain/finance";
+
+type PeriodKey = "mes" | "trimestre" | "anio";
+
+function getPeriodCutoff(period: PeriodKey): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = now.getMonth();
+  if (period === "mes") {
+    return `${y}-${String(m + 1).padStart(2, "0")}-01`;
+  }
+  if (period === "trimestre") {
+    const start = new Date(y, m - 2, 1);
+    return `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, "0")}-01`;
+  }
+  return `${y}-01-01`;
+}
+
+export default function HomePage() {
+  const router = useRouter();
+  const { snapshot, openDrawer } = useApp();
+  const [period, setPeriod] = React.useState<PeriodKey>("trimestre");
+
+  const filteredProjects = React.useMemo(() => {
+    const cutoff = getPeriodCutoff(period);
+    return snapshot.projects.filter((p) => p.startDate >= cutoff);
+  }, [snapshot.projects, period]);
+
+  const financialsList = React.useMemo(
+    () =>
+      filteredProjects.map((p) => ({
+        project: p,
+        fin: calculateProjectFinancials(p, snapshot.expenses, snapshot.payments),
+      })),
+    [filteredProjects, snapshot.expenses, snapshot.payments]
+  );
+
+  const totals = React.useMemo(() => {
+    let totalCharged = 0;
+    let totalExpenses = 0;
+    let repairReserve = 0;
+    let netProfit = 0;
+    let pendingToCollect = 0;
+    let materiales = 0;
+    let manoObra = 0;
+    let trasladoOtros = 0;
+    let workedDays = 0;
+
+    for (const { project, fin } of financialsList) {
+      totalCharged += fin.totalCharged;
+      totalExpenses += fin.totalExpenses;
+      repairReserve += fin.repairReserve;
+      netProfit += fin.netProfit;
+      pendingToCollect += fin.pendingToCollect;
+      materiales += fin.materiales;
+      manoObra += fin.manoObra;
+      trasladoOtros += fin.traslado + fin.otros;
+      workedDays += project.workedDays;
+    }
+
+    return {
+      totalCharged,
+      totalExpenses,
+      repairReserve,
+      netProfit,
+      pendingToCollect,
+      materiales,
+      manoObra,
+      trasladoOtros,
+      workedDays,
+      profitPerDay: workedDays > 0 ? netProfit / workedDays : 0,
+    };
+  }, [financialsList]);
+
+  const warrantyFund = React.useMemo(
+    () =>
+      calculateWarrantyFund(
+        snapshot.projects,
+        snapshot.expenses,
+        snapshot.payments
+      ),
+    [snapshot.projects, snapshot.expenses, snapshot.payments]
+  );
+
+  const pendingActions = React.useMemo(() => {
+    const list: {
+      id: string;
+      kind: "visit" | "payment";
+      title: string;
+      text: string;
+      actionLabel: string;
+      onAction: () => void;
+    }[] = [];
+
+    for (const p of snapshot.projects) {
+      const fin = calculateProjectFinancials(
+        p,
+        snapshot.expenses,
+        snapshot.payments
+      );
+      if (fin.unassignedServicesCount > 0) {
+        list.push({
+          id: `visit-${p.id}`,
+          kind: "visit",
+          title: p.title,
+          text: `${fin.unassignedServicesCount} ${
+            fin.unassignedServicesCount === 1
+              ? "servicio sin visita asignada"
+              : "servicios sin visita asignada"
+          } · ${p.commune}`,
+          actionLabel: "Planificar",
+          onAction: () => router.push(`/visitas?proyecto=${p.id}`),
+        });
+      }
+    }
+
+    for (const p of snapshot.projects) {
+      const fin = calculateProjectFinancials(
+        p,
+        snapshot.expenses,
+        snapshot.payments
+      );
+      if (fin.pendingToCollect > 0) {
+        list.push({
+          id: `pay-${p.id}`,
+          kind: "payment",
+          title: p.title,
+          text: `Saldo por cobrar ${formatMoney(fin.pendingToCollect)}`,
+          actionLabel: "Registrar cobro",
+          onAction: () => openDrawer("payment", { projectId: p.id }),
+        });
+      }
+    }
+
+    return list;
+  }, [snapshot.projects, snapshot.expenses, snapshot.payments, openDrawer, router]);
+
+  const distributionParts = [
+    { label: "Materiales", value: totals.materiales, color: "var(--chart-1)" },
+    { label: "Mano de obra", value: totals.manoObra, color: "var(--chart-2)" },
+    {
+      label: "Traslados y otros",
+      value: totals.trasladoOtros,
+      color: "var(--chart-4)",
+    },
+    {
+      label: "Reserva para arreglos",
+      value: totals.repairReserve,
+      color: "var(--warning)",
+    },
+    {
+      label: "Te queda",
+      value: Math.max(0, totals.netProfit),
+      color: "var(--success)",
+    },
+  ];
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
+    <div>
+      <PageHeader
+        title="Inicio"
+        actions={
+          <SegmentedControl
+            value={period}
+            onChange={setPeriod}
+            options={[
+              { value: "mes", label: "Este mes" },
+              { value: "trimestre", label: "3 meses" },
+              { value: "anio", label: "Año" },
+            ]}
+          />
+        }
+      />
+
+      <StatGrid
+        items={[
+          {
+            label: "Cobrado",
+            value: formatMoney(totals.totalCharged),
+            sub: `Por cobrar ${formatMoney(totals.pendingToCollect)}`,
+          },
+          {
+            label: "Gastado",
+            value: formatMoney(totals.totalExpenses),
+            sub: `${formatPct(totals.totalExpenses, totals.totalCharged)} de lo cobrado`,
+          },
+          {
+            label: "Reservado para arreglos",
+            value: formatMoney(totals.repairReserve),
+            sub: `Fondo disponible ${formatMoney(warrantyFund.available)}`,
+          },
+          {
+            label: "Te queda",
+            value: formatMoney(totals.netProfit),
+            sub: `Margen ${formatPct(totals.netProfit, totals.totalCharged)} · ${formatMoney(totals.profitPerDay)} por día`,
+            accentColor: "var(--success)",
+          },
+        ]}
+      />
+
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 mt-4">
+        <Panel className="lg:col-span-2 p-4">
+          <h2 className="text-[13px] font-semibold mb-4">
+            Cómo se reparte lo cobrado
+          </h2>
+          <div className="h-2.5 rounded-full overflow-hidden flex bg-[var(--background)]">
+            {distributionParts.map((part) => (
+              <div
+                key={part.label}
+                style={{
+                  width: `${
+                    totals.totalCharged > 0
+                      ? (part.value / totals.totalCharged) * 100
+                      : 0
+                  }%`,
+                  backgroundColor: part.color,
+                }}
+              />
+            ))}
+          </div>
+
+          <table className="w-full mt-4 text-[13px]">
+            <tbody>
+              {distributionParts.map((part) => (
+                <tr key={part.label}>
+                  <td className="py-1.5">
+                    <span className="inline-flex items-center gap-2">
+                      <span
+                        className="w-2 h-2 rounded-sm shrink-0"
+                        style={{ backgroundColor: part.color }}
+                      />
+                      {part.label}
+                    </span>
+                  </td>
+                  <td className="py-1.5 text-right tabular-nums">
+                    {formatMoney(part.value)}
+                  </td>
+                  <td className="py-1.5 text-right tabular-nums text-[var(--muted-foreground)] w-12">
+                    {formatPct(part.value, totals.totalCharged)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Panel>
+
+        <Panel className="lg:col-span-3 overflow-hidden">
+          <PanelHeader
+            title="Pendientes"
+            right={
+              <span className="text-xs text-[var(--muted-foreground)] tabular-nums">
+                {pendingActions.length}
+              </span>
+            }
+          />
+          {pendingActions.length > 0 ? (
+            <ul>
+              {pendingActions.slice(0, 5).map((item) => (
+                <li
+                  key={item.id}
+                  className="px-4 py-3 flex items-center gap-3 border-b border-[var(--border)] last:border-0"
+                >
+                  <span
+                    style={{
+                      color:
+                        item.kind === "visit"
+                          ? "var(--warning)"
+                          : "var(--muted-foreground)",
+                    }}
+                  >
+                    {item.kind === "visit" ? (
+                      <MapPin size={16} />
+                    ) : (
+                      <CreditCard size={16} />
+                    )}
+                  </span>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-[13px] font-medium truncate">
+                      {item.title}
+                    </div>
+                    <div className="text-xs text-[var(--muted-foreground)]">
+                      {item.text}
+                    </div>
+                  </div>
+                  <Button variant="outline" size="sm" onClick={item.onAction}>
+                    {item.actionLabel}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <EmptyState text="Todo al día" />
+          )}
+        </Panel>
+      </div>
+
+      <Panel className="overflow-hidden mt-4">
+        <PanelHeader
+          title="Proyectos"
+          right={
+            <Link
+              href="/proyectos"
+              className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-xs font-medium text-[var(--muted-foreground)] hover:bg-[var(--sidebar)] hover:text-[var(--foreground)] transition-colors"
+            >
+              Ver todos
+              <CaretRight size={13} />
+            </Link>
+          }
         />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+        <ProjectsTable
+          projects={filteredProjects}
+          clients={snapshot.clients}
+          expenses={snapshot.expenses}
+          payments={snapshot.payments}
+          emptyText="Sin proyectos en este periodo"
+        />
+      </Panel>
     </div>
   );
 }

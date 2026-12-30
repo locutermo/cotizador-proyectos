@@ -1,0 +1,71 @@
+"use client";
+
+import type { PhosphorIcon } from "@/components/icons";
+import {
+  Package,
+  Receipt,
+  ShieldCheck,
+  Truck,
+  Users,
+  Wrench,
+} from "@/components/icons";
+import type {
+  ClientType,
+  ExpenseCategory,
+  PaymentMethod,
+  ProjectStatus,
+  ServiceStatus,
+  ServiceUnit,
+} from "@/domain/types";
+
+export const SERVICE_UNITS: readonly ServiceUnit[] = [
+  "m²",
+  "unid",
+  "ml",
+  "peldaño",
+  "global",
+];
+
+export const CLIENT_TYPE_LABELS: Record<ClientType, string> = {
+  particular: "Cliente directo",
+  contratista: "Contratista",
+};
+
+export const PROJECT_STATUS_META: Record<
+  ProjectStatus,
+  { label: string; color: string }
+> = {
+  cotizado: { label: "Cotizado", color: "var(--muted-foreground)" },
+  en_curso: { label: "En curso", color: "var(--brand)" },
+  terminado: { label: "Terminado", color: "var(--success)" },
+  garantia: { label: "En garantía", color: "var(--warning)" },
+  cancelado: { label: "Cancelado", color: "var(--error)" },
+};
+
+export const SERVICE_STATUS_META: Record<
+  ServiceStatus,
+  { label: string; color: string }
+> = {
+  pendiente: { label: "Pendiente", color: "var(--muted-foreground)" },
+  asignado: { label: "Asignado", color: "var(--brand)" },
+  en_curso: { label: "En curso", color: "var(--warning)" },
+  completado: { label: "Hecho", color: "var(--success)" },
+};
+
+export const EXPENSE_CATEGORY_META: Record<
+  ExpenseCategory,
+  { label: string; icon: PhosphorIcon }
+> = {
+  materiales: { label: "Materiales", icon: Package },
+  mano_obra: { label: "Mano de obra", icon: Users },
+  traslado: { label: "Traslado", icon: Truck },
+  herramientas: { label: "Herramientas", icon: Wrench },
+  otros: { label: "Otros", icon: Receipt },
+  garantia: { label: "Arreglo en garantía", icon: ShieldCheck },
+};
+
+export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
+  transferencia: "Transferencia",
+  efectivo: "Efectivo",
+  tarjeta: "Tarjeta",
+};

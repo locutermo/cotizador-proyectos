@@ -1,36 +1,25 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Luis Carrasco — Gestión de Proyectos
 
-## Getting Started
+Aplicación web construida con **Next.js (App Router)**, **React 19**, **TypeScript**, **Tailwind CSS v4** y **@phosphor-icons/react**, preparada para operar inicialmente con datos de prueba locales y conectarse a **Supabase** sin modificar componentes de interfaz.
 
-First, run the development server:
+## Arranque rápido (modo local con datos de prueba)
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Abre `http://localhost:3000`. Los cambios se guardan automáticamente en `localStorage` (puedes restaurar los datos iniciales en **Ajustes → Servicios y maestros**).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Módulos incluidos
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- **Inicio:** Resumen contable en palabras sencillas (`Cobrado`, `Gastado`, `Reservado para arreglos`, `Te queda`, margen y ganancia por día), distribución del ingreso y lista de pendientes.
+- **Clientes:** Registro de clientes directos y contratistas, buscador por comuna/teléfono, ficha con historial completo de proyectos y servicios realizados.
+- **Proyectos:** Cotización y seguimiento con catálogo referencial editable por proyecto, pago maestro por unidad opcional, creación directa de servicios en línea (`Combobox`), selector buscable de las 346 comunas oficiales, control de días trabajados y deslizador de `%` de reserva para arreglos.
+- **Visitas:** Planificador por dirección que agrupa todos los servicios pendientes para evitar visitas dobles, alerta si queda un servicio fuera, pago al maestro auto-calculado y mensaje listo para copiar/enviar por WhatsApp sin precios del cliente.
+- **Gastos y Cobros:** Registro rápido en panel lateral (incluyendo categoría `Arreglo en garantía` que descuenta del fondo reservado sin castigar la ganancia) y control de abonos/saldos pendientes.
+- **Reportes y Ajustes:** Estado del fondo para arreglos, rentabilidad por servicio, rentabilidad por cliente y administración de precios referenciales y maestros.
 
-## Learn More
+## Conectar con Supabase
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Consulta [SUPABASE_SETUP.md](./SUPABASE_SETUP.md) y el esquema SQL en [supabase/migrations/0001_initial_schema.sql](./supabase/migrations/0001_initial_schema.sql).

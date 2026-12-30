@@ -1,0 +1,12 @@
+-- ============================================================================
+-- Seed opcional de catálogo referencial para un usuario autenticado en Supabase
+-- Reemplaza '<USER_UUID>' por el UUID real de auth.users antes de ejecutar.
+-- ============================================================================
+
+-- insert into public.service_catalog (user_id, name, default_unit, reference_unit_price_clp, reference_worker_cost_clp)
+-- values
+--   ('<USER_UUID>', 'Piso flotante', 'm²', 5000, 3000),
+--   ('<USER_UUID>', 'Piso vinílico SPC', 'm²', 6500, 3500),
+--   ('<USER_UUID>', 'Instalación de puerta', 'unid', 45000, 25000),
+--   ('<USER_UUID>', 'Revestimiento de escalera', 'peldaño', 18000, 10000),
+--   ('<USER_UUID>', 'Guardapolvos', 'ml', 2500, 1200);

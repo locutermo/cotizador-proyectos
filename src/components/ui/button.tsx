@@ -1,0 +1,38 @@
+"use client";
+
+import * as React from "react";
+import { cn } from "@/lib/utils";
+
+export interface ButtonProps
+  extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+  variant?: "primary" | "outline" | "ghost" | "danger";
+  size?: "sm" | "md" | "icon";
+}
+
+export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
+  ({ className, variant = "outline", size = "md", type = "button", ...props }, ref) => {
+    return (
+      <button
+        ref={ref}
+        type={type}
+        className={cn(
+          "inline-flex items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]",
+          size === "md" && "h-8 px-3 text-[13px]",
+          size === "sm" && "h-7 px-2.5 text-xs",
+          size === "icon" && "h-8 w-8 p-0",
+          variant === "primary" &&
+            "bg-[var(--brand)] text-white border border-[var(--brand)] hover:bg-[var(--brand-hover)]",
+          variant === "outline" &&
+            "bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] hover:border-[var(--muted-foreground)]",
+          variant === "ghost" &&
+            "bg-transparent text-[var(--muted-foreground)] border border-transparent hover:bg-[var(--sidebar)] hover:text-[var(--foreground)]",
+          variant === "danger" &&
+            "bg-transparent text-[var(--error)] border border-[var(--border)] hover:bg-[var(--error)]/10 hover:border-[var(--error)]",
+          className
+        )}
+        {...props}
+      />
+    );
+  }
+);
+Button.displayName = "Button";
