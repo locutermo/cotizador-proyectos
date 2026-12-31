@@ -56,11 +56,13 @@ export function PageHeader({
         </div>
       ) : null}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <h1 className="text-lg sm:text-xl font-semibold tracking-tight min-w-0 truncate">
+        <h1 className="text-lg sm:text-xl font-semibold tracking-tight min-w-0 leading-snug">
           {title}
         </h1>
         {actions ? (
-          <div className="flex items-center gap-2 flex-wrap">{actions}</div>
+          <div className="flex items-center gap-2 flex-wrap shrink-0">
+            {actions}
+          </div>
         ) : null}
       </div>
       {meta ? (

@@ -4,7 +4,6 @@ import * as React from "react";
 import {
   Check,
   CreditCard,
-  FileText,
   List,
   MagnifyingGlass,
   PencilSimple,
@@ -17,12 +16,12 @@ import { InlineServiceAdder } from "@/components/shared/inline-service-adder";
 import { InlineServiceEditor } from "@/components/shared/inline-service-editor";
 import { ServiceStatusPicker } from "@/components/shared/service-status-picker";
 import { Button } from "@/components/ui/button";
-import { EmptyState, Panel, PanelHeader, SegmentedControl } from "@/components/ui/primitives";
-import { ProgressBar } from "@/components/ui/progress-bar";
+import { InlineMoneyCell } from "@/components/ui/inline-edit";
+import { EmptyState, Panel, SegmentedControl } from "@/components/ui/primitives";
+import { Select } from "@/components/ui/select";
 import {
   calculateProjectEpSummary,
   formatMoney,
-  formatNumber,
   formatQty,
   formatShortDate,
   groupServicesForEp,
@@ -57,119 +56,14 @@ function isEpCollected(ep: ProjectEp, payments: Payment[]): boolean {
     const note = normalizeText(p.note);
     if (!note) return false;
     const noteCompact = note.replace(/\s+/g, "");
-    const regex = new RegExp(`(^|[^a-z0-9])${target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z0-9]|$)`);
-    const compactRegex = new RegExp(`(^|[^a-z0-9])${compact.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z0-9]|$)`);
+    const regex = new RegExp(
+      `(^|[^a-z0-9])${target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z0-9]|$)`
+    );
+    const compactRegex = new RegExp(
+      `(^|[^a-z0-9])${compact.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z0-9]|$)`
+    );
     return regex.test(note) || compactRegex.test(noteCompact);
   });
-}
-
-function EpAmountInput({
-  value,
-  ariaLabel,
-  onCommit,
-  compact = false,
-}: {
-  value: number;
-  ariaLabel: string;
-  onCommit: (nextAmount: number) => void;
-  compact?: boolean;
-}) {
-  const [draft, setDraft] = React.useState<number | null>(null);
-  const focused = draft !== null;
-  const shown = draft ?? value;
-
-  const commit = (val: number) => {
-    const clean = Math.max(0, Math.round(val || 0));
-    if (clean !== value) {
-      onCommit(clean);
-    }
-  };
-
-  if (compact) {
-    return (
-      <input
-        type="text"
-        inputMode="numeric"
-        aria-label={ariaLabel}
-        value={
-          focused
-            ? shown > 0
-              ? String(shown)
-              : ""
-            : shown > 0
-              ? formatMoney(shown)
-              : ""
-        }
-        placeholder="—"
-        onFocus={(e) => {
-          setDraft(value);
-          window.requestAnimationFrame(() => e.target.select());
-        }}
-        onChange={(e) => {
-          const digits = e.target.value.replace(/\D/g, "");
-          setDraft(digits ? Number(digits) : 0);
-        }}
-        onBlur={() => {
-          if (draft !== null) commit(draft);
-          setDraft(null);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") {
-            e.currentTarget.blur();
-          } else if (e.key === "Escape") {
-            setDraft(null);
-            e.currentTarget.blur();
-          }
-        }}
-        className={cn(
-          "w-full min-w-[78px] h-7 px-1.5 rounded text-right tabular-nums text-xs transition-colors",
-          "border border-transparent hover:border-[var(--input-border)] hover:bg-[var(--input-bg)]",
-          "focus:outline-none focus:border-[var(--brand)] focus:bg-[var(--input-bg)] focus:ring-2 focus:ring-[var(--brand-soft)]",
-          shown > 0
-            ? "text-[var(--foreground)] font-medium"
-            : "text-[var(--muted-foreground)]/60"
-        )}
-      />
-    );
-  }
-
-  return (
-    <div className="relative w-[124px] sm:w-[132px]">
-      <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-[var(--muted-foreground)]">
-        $
-      </span>
-      <input
-        type="text"
-        inputMode="numeric"
-        aria-label={ariaLabel}
-        placeholder="0"
-        value={shown > 0 ? formatNumber(shown) : ""}
-        onFocus={() => setDraft(value)}
-        onChange={(e) => {
-          const digits = e.target.value.replace(/\D/g, "");
-          setDraft(digits ? Number(digits) : 0);
-        }}
-        onBlur={() => {
-          if (draft !== null) commit(draft);
-          setDraft(null);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") {
-            e.currentTarget.blur();
-          } else if (e.key === "Escape") {
-            setDraft(null);
-            e.currentTarget.blur();
-          }
-        }}
-        className={cn(
-          "w-full h-9 sm:h-8 rounded-md border bg-[var(--input-bg)] text-[var(--foreground)] placeholder:text-[var(--muted-foreground)]/60 tabular-nums text-right pl-6 pr-2.5 text-sm sm:text-xs transition-shadow focus:outline-none focus:border-[var(--brand)] focus:ring-2 focus:ring-[var(--brand-soft)]",
-          shown > 0
-            ? "border-[var(--brand)]/60 font-medium"
-            : "border-[var(--input-border)]"
-        )}
-      />
-    </div>
-  );
 }
 
 export interface EpExecutionPanelProps {
@@ -206,7 +100,6 @@ export interface EpExecutionPanelProps {
   ) => Promise<void> | void;
   onDeleteService: (service: ProjectService) => void;
   onCollectEp: (ep: ProjectEp, amount: number) => void;
-  onOpenPdf: () => void;
 }
 
 export function EpExecutionPanel({
@@ -225,7 +118,6 @@ export function EpExecutionPanel({
   onInlineUpdateService,
   onDeleteService,
   onCollectEp,
-  onOpenPdf,
 }: EpExecutionPanelProps) {
   const eps = React.useMemo(() => project.eps ?? [], [project.eps]);
   const [viewMode, setViewMode] = React.useState<"por_ep" | "matriz">("por_ep");
@@ -237,26 +129,38 @@ export function EpExecutionPanel({
   );
   const [addingService, setAddingService] = React.useState(false);
   const [areaFilter, setAreaFilter] = React.useState<string>("all");
-  const [itemFilter, setItemFilter] = React.useState<"all" | "active_ep" | "pending">("all");
+  const [itemFilter, setItemFilter] = React.useState<
+    "all" | "active_ep" | "pending"
+  >("all");
   const [search, setSearch] = React.useState("");
   const [addingEp, setAddingEp] = React.useState(false);
 
   const validEpIds = React.useMemo(() => new Set(eps.map((e) => e.id)), [eps]);
-  const summary = React.useMemo(() => calculateProjectEpSummary(project), [project]);
+  const summary = React.useMemo(
+    () => calculateProjectEpSummary(project),
+    [project]
+  );
   const allBlocks = React.useMemo(
     () => groupServicesForEp(project.services, eps),
     [project.services, eps]
   );
 
-  const areaNames = React.useMemo(() => allBlocks.map((b) => b.area), [allBlocks]);
+  const areaNames = React.useMemo(
+    () => allBlocks.map((b) => b.area),
+    [allBlocks]
+  );
   const existingSections = React.useMemo(
     () =>
       Array.from(
-        new Set(project.services.map((s) => s.section).filter(Boolean) as string[])
+        new Set(
+          project.services.map((s) => s.section).filter(Boolean) as string[]
+        )
       ),
     [project.services]
   );
-  const activeEp = eps.find((e) => e.id === selectedEpId) ?? eps[eps.length - 1];
+
+  const activeEp =
+    eps.find((e) => e.id === selectedEpId) ?? eps[eps.length - 1];
   const activeEpTotal = activeEp ? summary.epTotals[activeEp.id] ?? 0 : 0;
   const activeEpPaid = activeEp ? isEpCollected(activeEp, payments) : false;
 
@@ -318,49 +222,67 @@ export function EpExecutionPanel({
 
   return (
     <Panel className="overflow-hidden">
-      <PanelHeader
-        title="Ejecución del proyecto (EP)"
-        right={
-          <div className="flex items-center gap-2 flex-wrap justify-end">
-            <SegmentedControl
-              value={viewMode}
-              onChange={setViewMode}
-              options={[
-                {
-                  value: "por_ep",
-                  label: (
-                    <span className="inline-flex items-center gap-1.5">
-                      <List size={13} />
-                      Por EP
-                    </span>
-                  ),
-                },
-                {
-                  value: "matriz",
-                  label: (
-                    <span className="inline-flex items-center gap-1.5">
-                      <Table size={13} />
-                      Matriz
-                    </span>
-                  ),
-                },
-              ]}
-            />
-            <Button variant="outline" size="sm" onClick={onOpenPdf}>
-              <FileText size={14} />
-              <span className="hidden sm:inline">PDF EP</span>
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setAddingService((prev) => !prev)}
-            >
-              <Plus size={13} />
-              Partida
-            </Button>
+      {/* Layer 1: Calm Header + Subtle 2px Progress Bar */}
+      <div className="relative px-4 py-3.5 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)]">
+        <div className="min-w-0">
+          <div className="flex items-baseline gap-2.5 flex-wrap">
+            <h2 className="text-[13px] font-semibold">Ejecución (EP)</h2>
+            <span className="text-xs text-[var(--muted-foreground)] tabular-nums">
+              <strong className="font-medium text-[var(--brand)]">
+                {Math.round(summary.progressPct)}%
+              </strong>{" "}
+              · {formatMoney(summary.totalExecuted)} de{" "}
+              {formatMoney(summary.totalContracted)}
+            </span>
           </div>
-        }
-      />
+        </div>
+
+        <div className="flex items-center gap-2">
+          <SegmentedControl
+            value={viewMode}
+            onChange={setViewMode}
+            options={[
+              {
+                value: "por_ep",
+                label: (
+                  <span className="inline-flex items-center gap-1.5">
+                    <List size={13} />
+                    Por EP
+                  </span>
+                ),
+              },
+              {
+                value: "matriz",
+                label: (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Table size={13} />
+                    Matriz
+                  </span>
+                ),
+              },
+            ]}
+          />
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setAddingService((prev) => !prev)}
+          >
+            <Plus size={13} />
+            Partida
+          </Button>
+        </div>
+
+        {/* Sleek hairline progress bar integrated into bottom border */}
+        <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-transparent">
+          <div
+            className="h-full transition-[width] duration-300"
+            style={{
+              width: `${Math.min(100, summary.progressPct)}%`,
+              backgroundColor: "var(--brand)",
+            }}
+          />
+        </div>
+      </div>
 
       {addingService ? (
         <InlineServiceAdder
@@ -382,43 +304,9 @@ export function EpExecutionPanel({
         />
       ) : null}
 
-      {/* Top Execution Progress Strip */}
-      <div className="px-4 py-3.5 border-b border-[var(--border)] bg-[var(--sidebar)]/35 space-y-3">
-        <div className="grid grid-cols-3 gap-3">
-          <div>
-            <div className="text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">
-              Contratado
-            </div>
-            <div className="text-sm sm:text-base font-semibold tabular-nums mt-0.5">
-              {formatMoney(summary.totalContracted)}
-            </div>
-          </div>
-          <div>
-            <div className="text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">
-              Ejecutado ({Math.round(summary.progressPct)}%)
-            </div>
-            <div
-              className="text-sm sm:text-base font-semibold tabular-nums mt-0.5"
-              style={{ color: "var(--brand)" }}
-            >
-              {formatMoney(summary.totalExecuted)}
-            </div>
-          </div>
-          <div className="text-right">
-            <div className="text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">
-              Por ejecutar
-            </div>
-            <div className="text-sm sm:text-base font-semibold tabular-nums mt-0.5 text-[var(--muted-foreground)]">
-              {formatMoney(summary.totalRemaining)}
-            </div>
-          </div>
-        </div>
-        <ProgressBar percent={summary.progressPct} color="var(--brand)" />
-      </div>
-
-      {/* EP Selector Strip */}
-      <div className="px-4 py-3 border-b border-[var(--border)] space-y-3">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 -mb-1">
+      {/* Layer 2: Flat Underline EP Tabs + Light Period Action Line */}
+      <div className="border-b border-[var(--border)]">
+        <div className="px-4 flex items-center gap-1 overflow-x-auto border-b border-[var(--border)]/60">
           {eps.map((ep) => {
             const epTotal = summary.epTotals[ep.id] ?? 0;
             const collected = isEpCollected(ep, payments);
@@ -432,51 +320,51 @@ export function EpExecutionPanel({
                   if (viewMode !== "por_ep") setViewMode("por_ep");
                 }}
                 className={cn(
-                  "shrink-0 px-2.5 py-1.5 rounded-md border text-left transition-colors cursor-pointer",
+                  "relative shrink-0 px-3 py-2.5 text-left transition-colors cursor-pointer",
                   active
-                    ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--foreground)]"
-                    : "border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-hover)]"
+                    ? "text-[var(--foreground)]"
+                    : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
                 )}
               >
-                <div className="flex items-center gap-1.5 text-xs font-semibold">
+                <div className="flex items-center gap-1.5 text-xs font-medium">
                   <span>{ep.label}</span>
                   {collected ? (
-                    <span
-                      title="Cobro registrado"
-                      className="inline-flex items-center justify-center w-3.5 h-3.5 rounded-full"
-                      style={{
-                        backgroundColor: "color-mix(in srgb, var(--success) 18%, transparent)",
-                        color: "var(--success)",
-                      }}
-                    >
-                      <Check size={9} weight="bold" />
-                    </span>
+                    <Check
+                      size={11}
+                      weight="bold"
+                      style={{ color: "var(--success)" }}
+                    />
                   ) : null}
                 </div>
-                <div className="text-[11px] tabular-nums opacity-85">
+                <div className="text-[11px] tabular-nums text-[var(--muted-foreground)] mt-0.5">
                   {formatMoney(epTotal)}
                 </div>
+                {active ? (
+                  <span
+                    aria-hidden="true"
+                    className="absolute bottom-0 left-2 right-2 h-[2px] rounded-t bg-[var(--brand)]"
+                  />
+                ) : null}
               </button>
             );
           })}
 
-          <Button
-            variant="outline"
-            size="sm"
+          <button
+            type="button"
             disabled={addingEp}
             onClick={handleAddEp}
-            className="shrink-0 h-[44px] border-dashed"
+            className="shrink-0 ml-1 px-2.5 py-2 rounded-md text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-hover)] inline-flex items-center gap-1 cursor-pointer transition-colors"
           >
-            <Plus size={14} />
+            <Plus size={13} />
             Nuevo EP
-          </Button>
+          </button>
         </div>
 
-        {/* Active EP Action Banner (only in Por EP mode when an EP exists) */}
+        {/* Active EP Quiet Strip */}
         {viewMode === "por_ep" && activeEp ? (
-          <div className="rounded-md border border-[var(--border)] bg-[var(--sidebar)]/50 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-              <span className="text-xs font-semibold px-2 py-0.5 rounded bg-[var(--brand-soft)] text-[var(--brand)]">
+          <div className="px-4 py-2.5 bg-[var(--sidebar)]/35 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+            <div className="flex flex-wrap items-center gap-3 min-w-0">
+              <span className="font-semibold text-[var(--foreground)]">
                 {activeEp.label}
               </span>
               <input
@@ -486,149 +374,121 @@ export function EpExecutionPanel({
                 onChange={(e) =>
                   onUpdateEp(activeEp.id, { date: e.target.value })
                 }
-                className="h-8 px-2 rounded-md border border-[var(--input-border)] bg-[var(--input-bg)] text-xs text-[var(--foreground)] tabular-nums"
+                className="h-7 px-2 rounded border border-transparent hover:border-[var(--input-border)] focus:border-[var(--brand)] bg-transparent focus:bg-[var(--input-bg)] text-xs text-[var(--muted-foreground)] focus:text-[var(--foreground)] tabular-nums focus:outline-none"
               />
-              <div className="text-xs text-[var(--muted-foreground)]">
-                Total período:{" "}
-                <span className="font-semibold text-[var(--foreground)] tabular-nums">
-                  {formatMoney(activeEpTotal)}
-                </span>
-              </div>
+              <span className="tabular-nums font-semibold text-[var(--foreground)]">
+                {formatMoney(activeEpTotal)}
+              </span>
               {activeEpPaid ? (
                 <span
-                  className="inline-flex items-center gap-1 text-xs font-medium"
+                  className="inline-flex items-center gap-1 font-medium"
                   style={{ color: "var(--success)" }}
                 >
-                  <Check size={13} weight="bold" />
+                  <Check size={12} weight="bold" />
                   Cobrado
                 </span>
               ) : activeEpTotal > 0 ? (
-                <span
-                  className="text-xs font-medium"
-                  style={{ color: "var(--warning)" }}
-                >
-                  Por cobrar
+                <span style={{ color: "var(--warning)" }}>Por cobrar</span>
+              ) : (
+                <span className="text-[var(--muted-foreground)]">
+                  Sin avances cargados
                 </span>
-              ) : null}
+              )}
             </div>
 
             <div className="flex items-center gap-1.5">
               {activeEpTotal > 0 ? (
                 <Button
-                  variant={activeEpPaid ? "outline" : "primary"}
+                  variant={activeEpPaid ? "ghost" : "primary"}
                   size="sm"
                   onClick={() => onCollectEp(activeEp, activeEpTotal)}
                 >
-                  <CreditCard size={14} />
+                  <CreditCard size={13} />
                   {activeEpPaid
-                    ? `Registrar cobro ${activeEp.label}`
+                    ? `Otro cobro`
                     : `Cobrar ${activeEp.label}`}
                 </Button>
               ) : null}
-              <Button
-                variant="danger"
-                size="icon"
+              <button
+                type="button"
                 aria-label={`Eliminar ${activeEp.label}`}
                 title={`Eliminar ${activeEp.label}`}
                 onClick={() => onDeleteEp(activeEp)}
+                className="w-7 h-7 rounded-md inline-flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--error)] hover:bg-[var(--surface-hover)] cursor-pointer transition-colors"
               >
                 <Trash size={14} />
-              </Button>
-            </div>
-          </div>
-        ) : null}
-
-        {/* Area Filter, Quick Filter & Search */}
-        {project.services.length > 0 ? (
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              {areaNames.length > 1 ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => setAreaFilter("all")}
-                    className={cn(
-                      "h-7 px-2.5 rounded-full text-xs border transition-colors cursor-pointer",
-                      areaFilter === "all"
-                        ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--foreground)] font-medium"
-                        : "border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-                    )}
-                  >
-                    Todos ({project.services.length})
-                  </button>
-                  {allBlocks.map((b) => (
-                    <button
-                      key={b.area}
-                      type="button"
-                      onClick={() => setAreaFilter(b.area)}
-                      className={cn(
-                        "h-7 px-2.5 rounded-full text-xs border transition-colors cursor-pointer",
-                        areaFilter === b.area
-                          ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--foreground)] font-medium"
-                          : "border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-                      )}
-                    >
-                      {b.area}
-                    </button>
-                  ))}
-                </>
-              ) : null}
-            </div>
-
-            <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
-              {viewMode === "por_ep" && activeEp ? (
-                <div className="inline-flex rounded-md border border-[var(--border)] p-0.5 bg-[var(--sidebar)]/60 text-xs">
-                  {(
-                    [
-                      ["all", "Todas"],
-                      ["active_ep", `En ${activeEp.label}`],
-                      ["pending", "Con saldo"],
-                    ] as const
-                  ).map(([key, label]) => (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => setItemFilter(key)}
-                      className={cn(
-                        "h-6 px-2 rounded transition-colors cursor-pointer whitespace-nowrap",
-                        itemFilter === key
-                          ? "bg-[var(--card)] text-[var(--foreground)] font-medium shadow-xs"
-                          : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-                      )}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-
-              <div className="relative flex-1 sm:w-52 sm:flex-none">
-                <MagnifyingGlass
-                  size={13}
-                  className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)]"
-                />
-                <input
-                  type="text"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Buscar código o partida..."
-                  className="w-full h-7 pl-7 pr-7 rounded-md border border-[var(--input-border)] bg-[var(--input-bg)] text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)]/75 focus:outline-none focus:border-[var(--brand)]"
-                />
-                {search ? (
-                  <button
-                    type="button"
-                    aria-label="Limpiar búsqueda"
-                    onClick={() => setSearch("")}
-                    className="absolute right-1.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer"
-                  >
-                    <X size={11} />
-                  </button>
-                ) : null}
-              </div>
+              </button>
             </div>
           </div>
         ) : null}
       </div>
+
+      {/* Layer 3: Single Unified Quiet Filter Row */}
+      {project.services.length > 0 ? (
+        <div className="px-4 py-2.5 border-b border-[var(--border)] flex flex-wrap items-center gap-2">
+          {areaNames.length > 1 ? (
+            <Select
+              compact
+              aria-label="Filtrar por bloque"
+              value={areaFilter}
+              onChange={(e) => setAreaFilter(e.target.value)}
+              className="w-auto min-w-[165px]"
+            >
+              <option value="all">
+                Todos los bloques ({project.services.length})
+              </option>
+              {allBlocks.map((b) => (
+                <option key={b.area} value={b.area}>
+                  {b.area} (
+                  {b.sections.reduce((acc, s) => acc + s.services.length, 0)})
+                </option>
+              ))}
+            </Select>
+          ) : null}
+
+          {viewMode === "por_ep" && activeEp ? (
+            <Select
+              compact
+              aria-label="Filtrar partidas"
+              value={itemFilter}
+              onChange={(e) =>
+                setItemFilter(
+                  e.target.value as "all" | "active_ep" | "pending"
+                )
+              }
+              className="w-auto min-w-[140px]"
+            >
+              <option value="all">Todas las partidas</option>
+              <option value="active_ep">Con avance en {activeEp.label}</option>
+              <option value="pending">Con saldo pendiente</option>
+            </Select>
+          ) : null}
+
+          <div className="relative flex-1 min-w-[170px]">
+            <MagnifyingGlass
+              size={13}
+              className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)]"
+            />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Buscar código o partida..."
+              className="w-full h-8 pl-7 pr-7 rounded-md border border-[var(--input-border)] bg-[var(--input-bg)] text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)]/70 focus:outline-none focus:border-[var(--brand)]"
+            />
+            {search ? (
+              <button
+                type="button"
+                aria-label="Limpiar búsqueda"
+                onClick={() => setSearch("")}
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer"
+              >
+                <X size={11} />
+              </button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
 
       {/* Body Content */}
       {project.services.length === 0 ? (
@@ -673,53 +533,56 @@ export function EpExecutionPanel({
           }
         />
       ) : viewMode === "por_ep" && activeEp ? (
-        /* ───────── VISTA POR EP (Mobile-first & Desktop friendly) ───────── */
+        /* ───────── VISTA POR EP (Calm, airy, click-to-edit) ───────── */
         <div className="divide-y divide-[var(--border)]">
           {filteredBlocks.map((block) => {
             const blockPct =
               block.totalNet > 0
-                ? Math.min(100, Math.round((block.executedTotal / block.totalNet) * 100))
+                ? Math.min(
+                    100,
+                    Math.round((block.executedTotal / block.totalNet) * 100)
+                  )
                 : 0;
             const blockActiveEpTotal = block.epTotals[activeEp.id] ?? 0;
 
             return (
               <div key={block.area}>
                 {/* Area Header */}
-                <div className="px-4 py-2.5 bg-[var(--sidebar)] border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2">
+                <div className="px-4 py-2.5 bg-[var(--sidebar)]/70 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-xs font-bold uppercase tracking-wide text-[var(--foreground)]">
+                    <span className="text-xs font-semibold uppercase tracking-wide text-[var(--foreground)]">
                       {block.area}
                     </span>
                     <span className="text-xs text-[var(--muted-foreground)] tabular-nums">
-                      {blockPct}% ejecutado
+                      {blockPct}%
                     </span>
                   </div>
-                  <div className="flex items-center gap-3 text-xs tabular-nums">
-                    <span className="text-[var(--muted-foreground)]">
-                      Neto{" "}
-                      <span className="font-semibold text-[var(--foreground)]">
-                        {formatMoney(block.totalNet)}
+                  <div className="flex items-center gap-3 text-xs tabular-nums text-[var(--muted-foreground)]">
+                    <span>Neto {formatMoney(block.totalNet)}</span>
+                    {blockActiveEpTotal > 0 ? (
+                      <span
+                        style={{ color: "var(--brand)" }}
+                        className="font-medium"
+                      >
+                        {activeEp.label}: {formatMoney(blockActiveEpTotal)}
                       </span>
-                    </span>
-                    <span style={{ color: "var(--brand)" }} className="font-semibold">
-                      {activeEp.label}: {formatMoney(blockActiveEpTotal)}
-                    </span>
+                    ) : null}
                   </div>
                 </div>
 
                 {/* Sections inside Area */}
                 {block.sections.map((sec) => (
                   <div key={`${block.area}-${sec.section}`}>
-                    <div className="px-4 py-1.5 bg-[var(--sidebar)]/40 border-b border-[var(--border)] flex items-center justify-between gap-2 text-xs">
-                      <span className="font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">
+                    <div className="px-4 py-1.5 border-y border-[var(--border)]/60 flex items-center justify-between gap-2 text-[11px] text-[var(--muted-foreground)]">
+                      <span className="font-medium uppercase tracking-wide">
                         {sec.section}
                       </span>
-                      <span className="tabular-nums text-[var(--muted-foreground)]">
+                      <span className="tabular-nums">
                         {formatMoney(sec.subtotal)}
                       </span>
                     </div>
 
-                    <div className="divide-y divide-[var(--border)]">
+                    <div className="divide-y divide-[var(--border)]/60">
                       {sec.services.map((srv) => {
                         if (editingServiceId === srv.id) {
                           return (
@@ -737,15 +600,24 @@ export function EpExecutionPanel({
                             />
                           );
                         }
+
                         const total = serviceSubtotal(srv);
                         const activeVal = Math.max(
                           0,
-                          Math.round(Number(srv.epAllocations?.[activeEp.id]) || 0)
+                          Math.round(
+                            Number(srv.epAllocations?.[activeEp.id]) || 0
+                          )
                         );
                         const executed = serviceEpExecuted(srv, validEpIds);
-                        const otherEpsExecuted = Math.max(0, executed - activeVal);
+                        const otherEpsExecuted = Math.max(
+                          0,
+                          executed - activeVal
+                        );
                         const remaining = Math.max(0, total - executed);
-                        const maxForActive = Math.max(0, total - otherEpsExecuted);
+                        const maxForActive = Math.max(
+                          0,
+                          total - otherEpsExecuted
+                        );
                         const exceedsTotal = total > 0 && executed > total;
                         const isComplete = total > 0 && executed >= total;
                         const otherEps = eps.filter(
@@ -757,13 +629,13 @@ export function EpExecutionPanel({
                         return (
                           <div
                             key={srv.id}
-                            className="px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 hover:bg-[var(--surface-hover)]/45 transition-colors"
+                            className="group px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-[var(--surface-hover)]/45 transition-colors"
                           >
-                            {/* Left info */}
+                            {/* Left: Clean Code + Title + Single Quiet Meta Line */}
                             <div className="min-w-0 flex-1 space-y-1">
-                              <div className="flex items-start gap-2">
+                              <div className="flex items-baseline gap-2">
                                 {srv.itemCode ? (
-                                  <span className="shrink-0 px-1.5 py-0.5 rounded bg-[var(--sidebar)] border border-[var(--border)] font-mono text-[11px] font-medium text-[var(--muted-foreground)] tabular-nums">
+                                  <span className="shrink-0 font-mono text-xs text-[var(--muted-foreground)] tabular-nums w-8">
                                     {srv.itemCode}
                                   </span>
                                 ) : null}
@@ -772,42 +644,54 @@ export function EpExecutionPanel({
                                 </span>
                               </div>
 
-                              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-[var(--muted-foreground)] tabular-nums">
+                              <div
+                                className={cn(
+                                  "flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[var(--muted-foreground)] tabular-nums",
+                                  srv.itemCode && "sm:pl-10"
+                                )}
+                              >
                                 <span>
-                                  {formatQty(srv.unit === "global" ? 1 : srv.qty)}{" "}
-                                  {epUnitDisplay(srv.unit)} × {formatMoney(srv.unitPrice)} ={" "}
-                                  <span className="font-medium text-[var(--foreground)]">
-                                    {formatMoney(total)}
-                                  </span>
+                                  {srv.unit === "global"
+                                    ? `Global · ${formatMoney(total)}`
+                                    : `${formatQty(srv.qty)} ${epUnitDisplay(srv.unit)} × ${formatMoney(srv.unitPrice)} = ${formatMoney(total)}`}
                                 </span>
 
                                 {total === 0 ? (
                                   <span>· Sin monto</span>
                                 ) : exceedsTotal ? (
-                                  <span style={{ color: "var(--warning)" }} className="font-medium">
+                                  <span
+                                    style={{ color: "var(--warning)" }}
+                                    className="font-medium"
+                                  >
                                     · Supera partida ({formatMoney(executed)})
                                   </span>
                                 ) : isComplete ? (
-                                  <span
-                                    style={{ color: "var(--success)" }}
-                                    className="font-medium inline-flex items-center gap-0.5"
-                                  >
-                                    <Check size={11} weight="bold" />
-                                    100% ejecutado
+                                  <span style={{ color: "var(--success)" }}>
+                                    · Completo
                                   </span>
                                 ) : executed > 0 ? (
                                   <span>
-                                    · Ejecutado {formatMoney(executed)} ·{" "}
+                                    · Saldo{" "}
                                     <span className="text-[var(--foreground)]">
-                                      Saldo {formatMoney(remaining)}
+                                      {formatMoney(remaining)}
                                     </span>
                                   </span>
-                                ) : (
-                                  <span>· Pendiente</span>
-                                )}
-                              </div>
+                                ) : null}
 
-                              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                                {otherEps.length > 0 ? (
+                                  <span className="text-[11px] opacity-80">
+                                    ·{" "}
+                                    {otherEps
+                                      .map(
+                                        (oe) =>
+                                          `${oe.label} ${formatMoney(
+                                            srv.epAllocations?.[oe.id] ?? 0
+                                          )}`
+                                      )
+                                      .join(", ")}
+                                  </span>
+                                ) : null}
+
                                 <ServiceStatusPicker
                                   status={srv.status}
                                   assignedWorkerId={srv.assignedWorkerId}
@@ -821,33 +705,16 @@ export function EpExecutionPanel({
                                   }
                                   onCreateWorker={onCreateWorker}
                                 />
-                                {otherEps.map((oe) => (
-                                  <span
-                                    key={oe.id}
-                                    className="inline-flex items-center px-1.5 py-0.5 rounded bg-[var(--sidebar)] text-[11px] text-[var(--muted-foreground)] tabular-nums"
-                                  >
-                                    {oe.label}:{" "}
-                                    {formatMoney(srv.epAllocations?.[oe.id] ?? 0)}
-                                  </span>
-                                ))}
                               </div>
                             </div>
 
-                            {/* Right controls for active EP */}
-                            <div className="flex items-center justify-between sm:justify-end gap-1.5 shrink-0">
+                            {/* Right: Clean Click-to-Edit Amount + Hover Quick Actions */}
+                            <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0 pl-0 sm:pl-3">
                               <div className="flex items-center gap-1.5">
-                                <EpAmountInput
-                                  value={activeVal}
-                                  ariaLabel={`${activeEp.label} para ${srv.name}`}
-                                  onCommit={(amt) =>
-                                    onUpdateAllocation(srv, activeEp.id, amt)
-                                  }
-                                />
-
                                 {remaining > 0 && maxForActive > activeVal ? (
                                   <button
                                     type="button"
-                                    title={`Completar saldo (${formatMoney(maxForActive)}) en ${activeEp.label}`}
+                                    title={`Cargar ${formatMoney(maxForActive)} en ${activeEp.label}`}
                                     onClick={() =>
                                       onUpdateAllocation(
                                         srv,
@@ -855,9 +722,9 @@ export function EpExecutionPanel({
                                         maxForActive
                                       )
                                     }
-                                    className="h-9 sm:h-8 px-2 rounded-md border border-[var(--input-border)] bg-[var(--input-bg)] text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-hover)] cursor-pointer transition-colors whitespace-nowrap"
+                                    className="h-7 px-2 rounded text-[11px] font-medium text-[var(--brand)] hover:bg-[var(--brand-soft)] sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 cursor-pointer transition-all whitespace-nowrap"
                                   >
-                                    {otherEpsExecuted === 0 ? "100%" : "Saldo"}
+                                    {otherEpsExecuted === 0 ? "+ 100%" : "+ Saldo"}
                                   </button>
                                 ) : activeVal > 0 ? (
                                   <button
@@ -867,22 +734,31 @@ export function EpExecutionPanel({
                                     onClick={() =>
                                       onUpdateAllocation(srv, activeEp.id, 0)
                                     }
-                                    className="h-9 sm:h-8 w-8 rounded-md border border-[var(--input-border)] bg-[var(--input-bg)] inline-flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-hover)] cursor-pointer transition-colors"
+                                    className="h-7 w-7 rounded inline-flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-hover)] sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 cursor-pointer transition-all"
                                   >
-                                    <X size={13} />
+                                    <X size={12} />
                                   </button>
-                                ) : (
-                                  <div className="w-[46px] hidden sm:block" />
-                                )}
+                                ) : null}
+
+                                <InlineMoneyCell
+                                  value={activeVal}
+                                  bold={activeVal > 0}
+                                  placeholder="— "
+                                  ariaLabel={`${activeEp.label} para ${srv.name}`}
+                                  onCommit={(amt) =>
+                                    onUpdateAllocation(srv, activeEp.id, amt)
+                                  }
+                                  className="min-w-[84px]"
+                                />
                               </div>
 
-                              <div className="inline-flex items-center gap-0.5 pl-1 border-l border-[var(--border)]">
+                              <div className="inline-flex items-center gap-0.5 sm:opacity-35 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                                 <button
                                   type="button"
                                   aria-label="Editar partida"
                                   title="Editar en línea"
                                   onClick={() => setEditingServiceId(srv.id)}
-                                  className="w-8 h-8 rounded-md inline-flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-hover)] cursor-pointer"
+                                  className="w-7 h-7 rounded-md inline-flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-hover)] cursor-pointer"
                                 >
                                   <PencilSimple size={14} />
                                 </button>
@@ -891,7 +767,7 @@ export function EpExecutionPanel({
                                   aria-label="Eliminar partida"
                                   title="Eliminar partida"
                                   onClick={() => onDeleteService(srv)}
-                                  className="w-8 h-8 rounded-md inline-flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--error)] hover:bg-[var(--surface-hover)] cursor-pointer"
+                                  className="w-7 h-7 rounded-md inline-flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--error)] hover:bg-[var(--surface-hover)] cursor-pointer"
                                 >
                                   <Trash size={14} />
                                 </button>
@@ -908,26 +784,32 @@ export function EpExecutionPanel({
           })}
         </div>
       ) : (
-        /* ───────── VISTA MATRIZ COMPLETA (Spreadsheet por bloque + EP 1..N) ───────── */
+        /* ───────── VISTA MATRIZ COMPLETA ───────── */
         <div className="divide-y divide-[var(--border)]">
           {filteredBlocks.map((block) => (
             <div key={block.area} className="overflow-x-auto">
               <table className="w-full border-collapse text-xs min-w-[780px]">
                 <thead>
                   <tr className="bg-[var(--sidebar)] border-b border-[var(--border)] text-[var(--muted-foreground)]">
-                    <th className="py-2 px-3 text-left font-semibold sticky left-0 z-10 bg-[var(--sidebar)] min-w-[230px] border-r border-[var(--border)]">
+                    <th className="py-2.5 px-3 text-left font-semibold sticky left-0 z-10 bg-[var(--sidebar)] min-w-[230px] border-r border-[var(--border)]">
                       {block.area.toUpperCase()}
                     </th>
-                    <th className="py-2 px-2 text-right font-medium w-16">Cant.</th>
-                    <th className="py-2 px-1.5 text-center font-medium w-11">UD</th>
-                    <th className="py-2 px-2 text-right font-medium w-24">PU</th>
-                    <th className="py-2 px-2 text-right font-semibold w-24 bg-[var(--warning-soft)] text-[var(--foreground)]">
+                    <th className="py-2.5 px-2 text-right font-medium w-16">
+                      Cant.
+                    </th>
+                    <th className="py-2.5 px-1.5 text-center font-medium w-11">
+                      UD
+                    </th>
+                    <th className="py-2.5 px-2 text-right font-medium w-24">
+                      PU
+                    </th>
+                    <th className="py-2.5 px-2 text-right font-semibold w-24 bg-[var(--warning-soft)] text-[var(--foreground)]">
                       Total
                     </th>
                     {eps.map((ep) => (
                       <th
                         key={ep.id}
-                        className="py-2 px-1.5 text-right font-semibold min-w-[88px] whitespace-nowrap"
+                        className="py-2.5 px-2 text-right font-semibold min-w-[84px] whitespace-nowrap"
                       >
                         <div>{ep.label}</div>
                         <div className="text-[10px] font-normal opacity-75">
@@ -935,18 +817,18 @@ export function EpExecutionPanel({
                         </div>
                       </th>
                     ))}
-                    <th className="py-2 px-2.5 text-right font-medium min-w-[88px]">
+                    <th className="py-2.5 px-2.5 text-right font-medium min-w-[84px]">
                       Saldo
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[var(--border)]">
+                <tbody className="divide-y divide-[var(--border)]/70">
                   {block.sections.map((sec) => (
                     <React.Fragment key={`${block.area}-${sec.section}`}>
-                      <tr className="bg-[var(--sidebar)]/45">
+                      <tr className="bg-[var(--sidebar)]/40">
                         <td
                           colSpan={5 + eps.length + 1}
-                          className="py-1.5 px-3 font-semibold uppercase tracking-wide text-[11px] text-[var(--muted-foreground)]"
+                          className="py-1.5 px-3 font-medium uppercase tracking-wide text-[11px] text-[var(--muted-foreground)]"
                         >
                           {sec.section}
                         </td>
@@ -955,7 +837,10 @@ export function EpExecutionPanel({
                         if (editingServiceId === srv.id) {
                           return (
                             <tr key={srv.id}>
-                              <td colSpan={5 + eps.length + 1} className="p-0">
+                              <td
+                                colSpan={5 + eps.length + 1}
+                                className="p-0"
+                              >
                                 <InlineServiceEditor
                                   service={srv}
                                   showEpFields
@@ -977,7 +862,7 @@ export function EpExecutionPanel({
                         return (
                           <tr
                             key={srv.id}
-                            className="hover:bg-[var(--surface-hover)]/45 transition-colors"
+                            className="group hover:bg-[var(--surface-hover)]/45 transition-colors"
                           >
                             <td className="py-1.5 px-3 sticky left-0 z-10 bg-[var(--card)] border-r border-[var(--border)]">
                               <div className="flex items-center justify-between gap-2">
@@ -996,7 +881,7 @@ export function EpExecutionPanel({
                                   aria-label="Editar partida"
                                   title="Editar en línea"
                                   onClick={() => setEditingServiceId(srv.id)}
-                                  className="shrink-0 w-6 h-6 rounded inline-flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-hover)] cursor-pointer"
+                                  className="shrink-0 w-6 h-6 rounded inline-flex items-center justify-center text-[var(--muted-foreground)] opacity-0 group-hover:opacity-100 hover:text-[var(--foreground)] hover:bg-[var(--surface-hover)] cursor-pointer transition-opacity"
                                 >
                                   <PencilSimple size={12} />
                                 </button>
@@ -1011,18 +896,21 @@ export function EpExecutionPanel({
                             <td className="py-1.5 px-2 text-right tabular-nums text-[var(--muted-foreground)]">
                               {formatMoney(srv.unitPrice)}
                             </td>
-                            <td className="py-1.5 px-2 text-right tabular-nums font-medium bg-[var(--warning-soft)]/60">
+                            <td className="py-1.5 px-2 text-right tabular-nums font-medium bg-[var(--warning-soft)]/50">
                               {formatMoney(total)}
                             </td>
                             {eps.map((ep) => (
-                              <td key={ep.id} className="py-1 px-1">
-                                <EpAmountInput
-                                  compact
+                              <td
+                                key={ep.id}
+                                className="py-1 px-1.5 text-right"
+                              >
+                                <InlineMoneyCell
                                   value={srv.epAllocations?.[ep.id] ?? 0}
                                   ariaLabel={`${ep.label} · ${srv.name}`}
                                   onCommit={(amt) =>
                                     onUpdateAllocation(srv, ep.id, amt)
                                   }
+                                  className="text-xs"
                                 />
                               </td>
                             ))}
@@ -1067,7 +955,9 @@ export function EpExecutionPanel({
                       );
                     })}
                     <td className="py-2 px-2.5 text-right tabular-nums text-[var(--muted-foreground)]">
-                      {formatMoney(Math.max(0, block.totalNet - block.executedTotal))}
+                      {formatMoney(
+                        Math.max(0, block.totalNet - block.executedTotal)
+                      )}
                     </td>
                   </tr>
                 </tfoot>
@@ -1075,7 +965,7 @@ export function EpExecutionPanel({
             </div>
           ))}
 
-          {/* Consolidated Summary Strip across all blocks */}
+          {/* Consolidated Summary Strip */}
           <div className="overflow-x-auto bg-[var(--sidebar)]/50">
             <table className="w-full border-collapse text-xs min-w-[780px]">
               <tbody>

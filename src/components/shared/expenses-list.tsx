@@ -289,7 +289,7 @@ export function ExpensesList({
             align: "right",
             widthClass: "w-[74px]",
             cell: (exp: Expense) => (
-              <div className="inline-flex items-center justify-end gap-0.5">
+              <div className="inline-flex items-center justify-end gap-0.5 sm:opacity-35 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                 {onInlineUpdate || onEdit ? (
                   <button
                     type="button"

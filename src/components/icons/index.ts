@@ -32,6 +32,7 @@ export {
   CreditCard,
   CurrencyCircleDollar,
   Database,
+  DotsThree,
   EnvelopeSimple,
   FileText,
   GearSix,

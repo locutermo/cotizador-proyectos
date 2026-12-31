@@ -155,7 +155,7 @@ export function DataTable<T>({
                   key={key}
                   onClick={onRowClick ? () => onRowClick(row) : undefined}
                   className={cn(
-                    "text-[13px]",
+                    "group text-[13px]",
                     onRowClick &&
                       "cursor-pointer hover:bg-[var(--surface-hover)] transition-colors"
                   )}

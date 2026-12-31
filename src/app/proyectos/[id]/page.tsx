@@ -32,6 +32,7 @@ import { MeasurementsPanel } from "@/components/shared/measurements-panel";
 import { PaymentsList } from "@/components/shared/payments-list";
 import { ProjectServicesList } from "@/components/shared/project-services-list";
 import { QuoteDocumentModal } from "@/components/shared/quote-document-modal";
+import { ActionMenu } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import {
   EmptyState,
@@ -543,7 +544,7 @@ export default function ProyectoDetailPage() {
               onChange={(e) =>
                 handleStatusSelect(e.target.value as ProjectStatus)
               }
-              className="w-auto min-w-[132px] bg-[var(--card)]"
+              className="w-auto min-w-[126px] bg-[var(--card)]"
             >
               <option value="cotizado">Cotizado</option>
               <option value="en_curso">En curso</option>
@@ -551,74 +552,99 @@ export default function ProyectoDetailPage() {
               <option value="garantia">En garantía</option>
               <option value="cancelado">Cancelado</option>
             </Select>
-            {isDirectQuote ? (
-              <Button variant="outline" onClick={() => setQuoteOpen(true)}>
-                <FileText size={15} />
-                Presupuesto / PDF
-              </Button>
-            ) : (
-              <Button variant="outline" onClick={() => setEpDocOpen(true)}>
-                <FileText size={15} />
-                Ejecución EP / PDF
-              </Button>
-            )}
             <Button
               variant="outline"
-              onClick={() => openDrawer("expense", { projectId: project.id })}
+              onClick={() =>
+                isDirectQuote ? setQuoteOpen(true) : setEpDocOpen(true)
+              }
             >
-              <Receipt size={15} />
-              Gasto
+              <FileText size={15} />
+              {isDirectQuote ? "Presupuesto PDF" : "PDF EP"}
             </Button>
-            <Button
-              variant="outline"
-              onClick={() => openDrawer("payment", { projectId: project.id })}
-            >
-              <CreditCard size={15} />
-              Cobro
-            </Button>
-            {project.status === "en_curso" ? (
+            {project.status === "cotizado" ? (
+              <Button variant="primary" onClick={handleApproveQuote}>
+                <CheckCircle size={15} />
+                Aprobar obra
+              </Button>
+            ) : isReadyToClose ? (
               <Button
-                variant="outline"
+                variant="primary"
                 onClick={() => setCloseModalOpen(true)}
               >
                 <CheckCircle size={15} />
                 Cerrar obra
               </Button>
-            ) : null}
-            <Button
-              variant="primary"
-              onClick={() => router.push(`/visitas?proyecto=${project.id}`)}
-            >
-              <MapPin size={15} />
-              Enviar a maestro
-            </Button>
-            <Button
-              variant="outline"
-              size="icon"
-              aria-label="Duplicar proyecto"
-              title="Duplicar proyecto"
-              onClick={handleDuplicateProject}
-            >
-              <Copy size={15} />
-            </Button>
-            <Button
-              variant="outline"
-              size="icon"
-              aria-label="Editar proyecto"
-              title="Editar proyecto"
-              onClick={() => openDrawer("project", { editId: project.id })}
-            >
-              <PencilSimple size={15} />
-            </Button>
-            <Button
-              variant="danger"
-              size="icon"
-              aria-label="Eliminar proyecto"
-              title="Eliminar proyecto"
-              onClick={handleDeleteProject}
-            >
-              <Trash size={15} />
-            </Button>
+            ) : (
+              <Button
+                variant="primary"
+                onClick={() => router.push(`/visitas?proyecto=${project.id}`)}
+              >
+                <MapPin size={15} />
+                Enviar a maestro
+              </Button>
+            )}
+            <ActionMenu
+              ariaLabel="Más acciones del proyecto"
+              items={[
+                {
+                  id: "expense",
+                  label: "Registrar gasto",
+                  icon: Receipt,
+                  onSelect: () =>
+                    openDrawer("expense", { projectId: project.id }),
+                },
+                {
+                  id: "payment",
+                  label: "Registrar cobro",
+                  icon: CreditCard,
+                  onSelect: () =>
+                    openDrawer("payment", { projectId: project.id }),
+                },
+                ...(project.status === "cotizado" || isReadyToClose
+                  ? [
+                      {
+                        id: "worker-order",
+                        label: "Enviar a maestro",
+                        icon: MapPin,
+                        onSelect: () =>
+                          router.push(`/visitas?proyecto=${project.id}`),
+                      },
+                    ]
+                  : []),
+                ...(project.status === "en_curso" && !isReadyToClose
+                  ? [
+                      {
+                        id: "close",
+                        label: "Cerrar obra",
+                        icon: CheckCircle,
+                        onSelect: () => setCloseModalOpen(true),
+                      },
+                    ]
+                  : []),
+                {
+                  id: "edit",
+                  label: "Editar datos de obra",
+                  icon: PencilSimple,
+                  dividerBefore: true,
+                  onSelect: () =>
+                    openDrawer("project", { editId: project.id }),
+                },
+                {
+                  id: "duplicate",
+                  label: "Duplicar proyecto",
+                  icon: Copy,
+                  onSelect: handleDuplicateProject,
+                },
+                {
+                  id: "delete",
+                  label: "Eliminar proyecto",
+                  icon: Trash,
+                  variant: "danger",
+                  dividerBefore: true,
+                  onSelect: handleDeleteProject,
+                },
+              ]}
+            />
           </>
         }
         meta={
@@ -1142,7 +1168,6 @@ export default function ProyectoDetailPage() {
               onInlineUpdateService={handleInlineUpdateService}
               onDeleteService={handleDeleteService}
               onCollectEp={handleCollectEp}
-              onOpenPdf={() => setEpDocOpen(true)}
             />
           )}
 
