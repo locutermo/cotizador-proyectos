@@ -218,7 +218,7 @@ export function ClientDrawer() {
           />
         </Field>
 
-        <Field id="cl-phone" label="Teléfono" error={errors.phone}>
+        <Field id="cl-phone" label="Teléfono" optional error={errors.phone}>
           <TextInput
             id="cl-phone"
             inputMode="tel"
@@ -249,7 +249,7 @@ export function ClientDrawer() {
         </div>
 
         <div className="sm:col-span-2">
-          <Field id="cl-address" label="Dirección" error={errors.address}>
+          <Field id="cl-address" label="Dirección" optional error={errors.address}>
             <TextInput
               id="cl-address"
               value={address}
@@ -263,7 +263,7 @@ export function ClientDrawer() {
           </Field>
         </div>
 
-        <Field id="cl-commune" label="Comuna" error={errors.commune}>
+        <Field id="cl-commune" label="Comuna" optional error={errors.commune}>
           <Combobox
             id="cl-commune"
             value={commune}

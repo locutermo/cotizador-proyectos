@@ -27,7 +27,7 @@ const ROUTES: { href: string; label: string }[] = [
   { href: "/", label: "Inicio" },
   { href: "/clientes", label: "Clientes" },
   { href: "/proyectos", label: "Proyectos" },
-  { href: "/visitas", label: "Visitas" },
+  { href: "/visitas", label: "Órdenes a maestros" },
   { href: "/gastos", label: "Gastos" },
   { href: "/cobros", label: "Cobros" },
   { href: "/reportes", label: "Reportes" },
@@ -81,7 +81,7 @@ function CommandPaletteDialog() {
       },
       ...snapshot.clients.map((c) => ({
         id: `cli-${c.id}`,
-        label: `${c.fullName} · ${c.commune}`,
+        label: c.commune ? `${c.fullName} · ${c.commune}` : c.fullName,
         group: "Cliente",
         icon: UserCircle,
         run: () => router.push(`/clientes/${c.id}`),

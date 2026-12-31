@@ -6,6 +6,8 @@ import { useParams, useRouter } from "next/navigation";
 import {
   CalendarBlank,
   CaretRight,
+  CheckCircle,
+  Copy,
   CreditCard,
   FileText,
   MapPin,
@@ -15,7 +17,9 @@ import {
   ShieldCheck,
   Trash,
   UserCircle,
+  X,
 } from "@/components/icons";
+import { CloseProjectModal } from "@/components/shared/close-project-modal";
 import {
   PROJECT_STATUS_META,
   PROJECT_TYPE_LABELS,
@@ -23,6 +27,7 @@ import {
 import { EpDocumentModal } from "@/components/shared/ep-document-modal";
 import { EpExecutionPanel } from "@/components/shared/ep-execution-panel";
 import { ExpensesList } from "@/components/shared/expenses-list";
+import { InlineServiceAdder } from "@/components/shared/inline-service-adder";
 import { MeasurementsPanel } from "@/components/shared/measurements-panel";
 import { PaymentsList } from "@/components/shared/payments-list";
 import { ProjectServicesList } from "@/components/shared/project-services-list";
@@ -46,6 +51,7 @@ import {
   formatShortDate,
   formatShortDateWithYear,
   serviceEpExecuted,
+  serviceEstimatedLabor,
   serviceSubtotal,
 } from "@/domain/finance";
 import type {
@@ -57,12 +63,19 @@ import type {
   ProjectStatus,
   ServiceStatus,
 } from "@/domain/types";
-import { createClientId, todayIsoDate } from "@/lib/utils";
+import { addDaysIsoDate, createClientId, todayIsoDate } from "@/lib/utils";
 import type {
   ExpenseInput,
   PaymentInput,
   ProjectServiceInput,
 } from "@/lib/validation";
+
+interface WorkerExpenseSuggestion {
+  serviceName: string;
+  workerId: string | null;
+  workerName: string;
+  suggestedAmount: number;
+}
 
 export default function ProyectoDetailPage() {
   const params = useParams<{ id: string }>();
@@ -72,10 +85,13 @@ export default function ProyectoDetailPage() {
     rawSnapshot,
     openDrawer,
     confirm,
+    createProject,
     updateProject,
     updateProjectStatus,
     deleteProject,
+    createCatalogItem,
     createWorker,
+    addProjectService,
     updateProjectService,
     updateProjectServiceStatus,
     deleteProjectService,
@@ -88,6 +104,13 @@ export default function ProyectoDetailPage() {
 
   const [quoteOpen, setQuoteOpen] = React.useState(false);
   const [epDocOpen, setEpDocOpen] = React.useState(false);
+  const [closeModalOpen, setCloseModalOpen] = React.useState(false);
+  const [addingServiceInline, setAddingServiceInline] = React.useState(false);
+  const [justApprovedAdvance, setJustApprovedAdvance] = React.useState(false);
+  const [expenseSuggestion, setExpenseSuggestion] =
+    React.useState<WorkerExpenseSuggestion | null>(null);
+
+  const workedDaysInputRef = React.useRef<HTMLInputElement>(null);
 
   const project = snapshot.projects.find((p) => p.id === params.id);
 
@@ -142,23 +165,156 @@ export default function ProyectoDetailPage() {
       ? Math.min(100, (fin.paidByClient / fin.totalCharged) * 100)
       : 0;
 
+  const existingSections = Array.from(
+    new Set(project.services.map((s) => s.section).filter(Boolean) as string[])
+  );
+
+  const isReadyToClose =
+    project.status === "en_curso" &&
+    project.services.length > 0 &&
+    fin.pendingServicesCount === 0 &&
+    (epSummary ? executedPendingToCollect === 0 : fin.pendingToCollect === 0);
+
+  const handleStatusSelect = async (nextStatus: ProjectStatus) => {
+    if (nextStatus === "terminado" && project.status !== "terminado") {
+      setCloseModalOpen(true);
+      return;
+    }
+    await updateProjectStatus(project.id, nextStatus);
+    showToast("Estado actualizado");
+  };
+
+  const handleApproveQuote = async () => {
+    await updateProjectStatus(project.id, "en_curso");
+    showToast("Presupuesto aprobado · obra iniciada");
+    if (fin.paidByClient === 0 && fin.totalCharged > 0) {
+      setJustApprovedAdvance(true);
+    }
+  };
+
+  const handleConfirmCloseProject = async ({
+    workedDays,
+    actualEndDate,
+  }: {
+    workedDays: number;
+    actualEndDate: string;
+  }) => {
+    await updateProject(project.id, {
+      status: "terminado",
+      workedDays,
+      actualEndDate,
+    });
+    showToast("Obra cerrada y marcada como terminada");
+  };
+
+  const handleDuplicateProject = async () => {
+    const start = todayIsoDate();
+    const { project: copy } = await createProject({
+      clientId: project.clientId,
+      projectType: project.projectType,
+      title: `${project.title} (copia)`,
+      quoteTitle: project.quoteTitle ?? "",
+      address: project.address,
+      commune: project.commune,
+      startDate: start,
+      estimatedEndDate: addDaysIsoDate(start, 7),
+      reservePct: project.reservePct,
+      includeIva: project.includeIva,
+      ivaPct: project.ivaPct,
+      quoteConditions: [...project.quoteConditions],
+      measurements: project.measurements.map((g) => ({
+        ...g,
+        id: createClientId("mg"),
+        linkedServiceId: null,
+        items: g.items.map((it) => ({ ...it, id: createClientId("mi") })),
+      })),
+      eps:
+        project.projectType === "subcontrato"
+          ? [{ id: createClientId("ep"), number: 1, label: "EP 1", date: start }]
+          : [],
+      advancePayment: 0,
+      notes: project.notes,
+      services: project.services.map((s) => ({
+        catalogId: s.catalogId ?? null,
+        itemCode: s.itemCode ?? "",
+        area: s.area ?? "",
+        section: s.section ?? "Instalación",
+        name: s.name,
+        qty: s.unit === "global" ? 1 : s.qty,
+        unit: s.unit,
+        unitPrice: s.unitPrice,
+        workerUnitCost: s.workerUnitCost,
+        assignedWorkerId: null,
+        note: s.note,
+      })),
+    });
+    showToast(`Proyecto duplicado como ${copy.code}`);
+    router.push(`/proyectos/${copy.id}`);
+  };
+
   const handleServiceStatusChange = async (
     serviceId: string,
     nextStatus: ServiceStatus,
     assignedWorkerId: string | null
   ) => {
+    const prevService = project.services.find((s) => s.id === serviceId);
     await updateProjectServiceStatus(
       project.id,
       serviceId,
       nextStatus,
       assignedWorkerId
     );
+
+    // Suggest recording labor expense when marking a service done
+    if (
+      prevService &&
+      prevService.status !== "completado" &&
+      nextStatus === "completado"
+    ) {
+      const workerId = assignedWorkerId ?? prevService.assignedWorkerId ?? null;
+      const worker = workerId
+        ? snapshot.workers.find((w) => w.id === workerId)
+        : undefined;
+      const estLabor = serviceEstimatedLabor(prevService);
+      const suggestedAmount =
+        estLabor > 0 ? estLabor : worker?.dailyRate ?? 0;
+
+      if (suggestedAmount > 0 || worker) {
+        setExpenseSuggestion({
+          serviceName: prevService.name,
+          workerId,
+          workerName: worker?.fullName ?? "",
+          suggestedAmount,
+        });
+      }
+    }
   };
 
   const handleQuickCreateWorker = async (fullName: string) => {
     const created = await createWorker({ fullName });
     showToast(`Maestro "${created.fullName}" agregado`);
     return created;
+  };
+
+  const handleQuickCreateCatalogItem = async (input: {
+    name: string;
+    defaultSection?: string;
+    unit: string;
+  }) => {
+    const created = await createCatalogItem({
+      name: input.name,
+      defaultSection: input.defaultSection,
+      unit: input.unit,
+      referencePrice: 0,
+      referenceWorkerCost: 0,
+    });
+    showToast(`Servicio "${created.name}" agregado al catálogo`);
+    return created;
+  };
+
+  const handleAddInlineService = async (input: ProjectServiceInput) => {
+    await addProjectService(project.id, input);
+    showToast(isDirectQuote ? "Servicio agregado" : "Partida agregada");
   };
 
   const handleDeleteProject = async () => {
@@ -384,14 +540,10 @@ export default function ProyectoDetailPage() {
             <Select
               aria-label="Estado del proyecto"
               value={project.status}
-              onChange={async (e) => {
-                await updateProjectStatus(
-                  project.id,
-                  e.target.value as ProjectStatus
-                );
-                showToast("Estado actualizado");
-              }}
-              className="w-auto min-w-[136px] bg-[var(--card)]"
+              onChange={(e) =>
+                handleStatusSelect(e.target.value as ProjectStatus)
+              }
+              className="w-auto min-w-[132px] bg-[var(--card)]"
             >
               <option value="cotizado">Cotizado</option>
               <option value="en_curso">En curso</option>
@@ -424,12 +576,30 @@ export default function ProyectoDetailPage() {
               <CreditCard size={15} />
               Cobro
             </Button>
+            {project.status === "en_curso" ? (
+              <Button
+                variant="outline"
+                onClick={() => setCloseModalOpen(true)}
+              >
+                <CheckCircle size={15} />
+                Cerrar obra
+              </Button>
+            ) : null}
             <Button
               variant="primary"
               onClick={() => router.push(`/visitas?proyecto=${project.id}`)}
             >
               <MapPin size={15} />
-              Planificar visita
+              Enviar a maestro
+            </Button>
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label="Duplicar proyecto"
+              title="Duplicar proyecto"
+              onClick={handleDuplicateProject}
+            >
+              <Copy size={15} />
             </Button>
             <Button
               variant="outline"
@@ -483,9 +653,13 @@ export default function ProyectoDetailPage() {
             <span className="inline-flex items-center gap-1.5">
               <CalendarBlank size={14} />
               {formatShortDate(project.startDate)} –{" "}
-              {formatShortDateWithYear(project.estimatedEndDate)} ·{" "}
+              {formatShortDateWithYear(
+                project.actualEndDate || project.estimatedEndDate
+              )}{" "}
+              ·{" "}
               <span className="inline-flex items-center gap-1">
                 <input
+                  ref={workedDaysInputRef}
                   type="number"
                   min={0}
                   step={0.5}
@@ -504,6 +678,137 @@ export default function ProyectoDetailPage() {
           </>
         }
       />
+
+      {/* Lifecycle Action Banners */}
+      {project.status === "cotizado" ? (
+        <div className="mb-4 px-4 py-3 rounded-md border border-[var(--brand)]/35 bg-[var(--brand-soft)] flex flex-wrap items-center justify-between gap-3 text-[13px]">
+          <div className="min-w-0">
+            <div className="font-medium">
+              Presupuesto enviado — pendiente de aprobación
+            </div>
+            <div className="text-xs text-[var(--muted-foreground)] mt-0.5">
+              Mientras esté en estado Cotizado no se suma como ingreso en Inicio.
+              Cuando el cliente apruebe, inicia la obra en 1 clic.
+            </div>
+          </div>
+          <Button variant="primary" size="sm" onClick={handleApproveQuote}>
+            <CheckCircle size={15} />
+            Aprobar e iniciar obra
+          </Button>
+        </div>
+      ) : null}
+
+      {justApprovedAdvance && project.status === "en_curso" && fin.paidByClient === 0 ? (
+        <div className="mb-4 px-4 py-3 rounded-md border border-[var(--border)] bg-[var(--card)] flex flex-wrap items-center justify-between gap-3 text-[13px]">
+          <div className="min-w-0">
+            <span className="font-medium">Obra iniciada.</span>{" "}
+            <span className="text-[var(--muted-foreground)]">
+              ¿El cliente transfirió el abono del 50% (
+              {formatMoney(Math.round(fin.totalCharged / 2))})?
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                setJustApprovedAdvance(false);
+                openDrawer("payment", {
+                  projectId: project.id,
+                  prefillAmount: Math.round(fin.totalCharged / 2),
+                  prefillNote: "Abono 50% al inicio",
+                });
+              }}
+            >
+              <CreditCard size={14} />
+              Registrar abono 50%
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setJustApprovedAdvance(false)}
+            >
+              Más tarde
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      {isReadyToClose ? (
+        <div className="mb-4 px-4 py-3 rounded-md border border-[var(--success)]/40 bg-[var(--card)] flex flex-wrap items-center justify-between gap-3 text-[13px]">
+          <div className="flex items-center gap-2 min-w-0">
+            <CheckCircle
+              size={18}
+              weight="duotone"
+              style={{ color: "var(--success)" }}
+              className="shrink-0"
+            />
+            <div>
+              <div className="font-medium">
+                Trabajos y cobros completos — lista para cerrar
+              </div>
+              <div className="text-xs text-[var(--muted-foreground)]">
+                Confirma los días trabajados y revisa la ganancia final antes de
+                marcar la obra como terminada.
+              </div>
+            </div>
+          </div>
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => setCloseModalOpen(true)}
+          >
+            <CheckCircle size={14} />
+            Cerrar obra
+          </Button>
+        </div>
+      ) : null}
+
+      {expenseSuggestion ? (
+        <div className="mb-4 px-4 py-2.5 rounded-md border border-[var(--border)] bg-[var(--card)] flex flex-wrap items-center justify-between gap-3 text-[13px]">
+          <div className="min-w-0">
+            <span className="font-medium">Trabajo marcado como hecho.</span>{" "}
+            <span className="text-[var(--muted-foreground)]">
+              ¿Registrar pago de mano de obra
+              {expenseSuggestion.workerName
+                ? ` a ${expenseSuggestion.workerName}`
+                : ""}
+              {expenseSuggestion.suggestedAmount > 0
+                ? ` por ${formatMoney(expenseSuggestion.suggestedAmount)}`
+                : ""}
+              ?
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                const sug = expenseSuggestion;
+                setExpenseSuggestion(null);
+                openDrawer("expense", {
+                  projectId: project.id,
+                  expenseCategory: "mano_obra",
+                  prefillWorkerId: sug.workerId,
+                  prefillAmount: sug.suggestedAmount,
+                  prefillDetail: sug.serviceName,
+                });
+              }}
+            >
+              <Receipt size={14} />
+              Registrar pago
+            </Button>
+            <button
+              type="button"
+              aria-label="Descartar sugerencia"
+              onClick={() => setExpenseSuggestion(null)}
+              className="w-7 h-7 rounded-md inline-flex items-center justify-center text-[var(--muted-foreground)] hover:bg-[var(--surface-hover)] hover:text-[var(--foreground)] cursor-pointer"
+            >
+              <X size={14} />
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {project.notes ? (
         <div className="mb-4 px-4 py-3 rounded-md border border-[var(--border)] bg-[var(--card)] text-[13px] text-[var(--muted-foreground)]">
@@ -539,8 +844,8 @@ export default function ProyectoDetailPage() {
                   {!isDirectQuote
                     ? "Contrato (precio fijo)"
                     : project.includeIva
-                      ? "Cobrado (neto)"
-                      : "Cobrado"}
+                      ? "Acordado (neto)"
+                      : "Acordado"}
                 </span>
                 <span className="tabular-nums">
                   {formatMoney(fin.subtotalNet)}
@@ -548,7 +853,10 @@ export default function ProyectoDetailPage() {
               </div>
               {project.includeIva ? (
                 <div className="flex justify-between gap-3 text-xs text-[var(--muted-foreground)]">
-                  <span>IVA ({project.ivaPct}%) · total cliente {formatMoney(fin.totalCharged)}</span>
+                  <span>
+                    IVA ({project.ivaPct}%) · total cliente{" "}
+                    {formatMoney(fin.totalCharged)}
+                  </span>
                   <span className="tabular-nums">
                     {formatMoney(fin.ivaAmount)}
                   </span>
@@ -621,7 +929,10 @@ export default function ProyectoDetailPage() {
               <span className="font-medium">Te queda</span>
               <span
                 className="tabular-nums text-xl font-semibold"
-                style={{ color: "var(--success)" }}
+                style={{
+                  color:
+                    fin.netProfit >= 0 ? "var(--success)" : "var(--error)",
+                }}
               >
                 {formatMoney(fin.netProfit)}
               </span>
@@ -634,12 +945,25 @@ export default function ProyectoDetailPage() {
                   {fin.netMarginPct.toFixed(0)}%
                 </span>
               </span>
-              <span>
-                <span className="tabular-nums">
-                  {formatMoney(fin.profitPerDay)}
-                </span>{" "}
-                por día
-              </span>
+              {project.workedDays > 0 ? (
+                <span>
+                  <span className="tabular-nums">
+                    {formatMoney(fin.profitPerDay)}
+                  </span>{" "}
+                  por día
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    workedDaysInputRef.current?.focus();
+                    workedDaysInputRef.current?.select();
+                  }}
+                  className="text-[var(--brand)] hover:underline cursor-pointer"
+                >
+                  Indicar días trabajados
+                </button>
+              )}
             </div>
 
             {epSummary && epSummary.totalExecuted < fin.subtotalNet ? (
@@ -676,7 +1000,9 @@ export default function ProyectoDetailPage() {
             <div className="mt-3 space-y-1.5">
               {epSummary ? (
                 <div className="flex justify-between gap-3 text-[var(--muted-foreground)]">
-                  <span>Ejecutado en EPs ({Math.round(epSummary.progressPct)}%)</span>
+                  <span>
+                    Ejecutado en EPs ({Math.round(epSummary.progressPct)}%)
+                  </span>
                   <span className="tabular-nums text-[var(--foreground)]">
                     {formatMoney(epSummary.totalExecuted)}
                   </span>
@@ -756,9 +1082,7 @@ export default function ProyectoDetailPage() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        onClick={() =>
-                          openDrawer("service", { projectId: project.id })
-                        }
+                        onClick={() => setAddingServiceInline((prev) => !prev)}
                       >
                         <Plus size={13} />
                         Agregar
@@ -766,6 +1090,19 @@ export default function ProyectoDetailPage() {
                     </div>
                   }
                 />
+                {addingServiceInline ? (
+                  <InlineServiceAdder
+                    catalog={snapshot.catalog}
+                    existingSections={existingSections}
+                    defaultSection={
+                      existingSections[existingSections.length - 1] ??
+                      "Instalación"
+                    }
+                    onCreateCatalogItem={handleQuickCreateCatalogItem}
+                    onAdd={handleAddInlineService}
+                    onCancel={() => setAddingServiceInline(false)}
+                  />
+                ) : null}
                 <ProjectServicesList
                   services={project.services}
                   catalog={snapshot.catalog}
@@ -793,15 +1130,15 @@ export default function ProyectoDetailPage() {
               project={project}
               payments={projectPayments}
               workers={snapshot.workers}
+              catalog={snapshot.catalog}
               onAddEp={handleAddEp}
               onUpdateEp={handleUpdateEp}
               onDeleteEp={handleDeleteEp}
               onUpdateAllocation={handleUpdateEpAllocation}
               onStatusChange={handleServiceStatusChange}
               onCreateWorker={handleQuickCreateWorker}
-              onAddService={() =>
-                openDrawer("service", { projectId: project.id })
-              }
+              onCreateCatalogItem={handleQuickCreateCatalogItem}
+              onAddService={handleAddInlineService}
               onInlineUpdateService={handleInlineUpdateService}
               onDeleteService={handleDeleteService}
               onCollectEp={handleCollectEp}
@@ -878,6 +1215,16 @@ export default function ProyectoDetailPage() {
           settings={snapshot.settings}
         />
       )}
+
+      <CloseProjectModal
+        key={`close-${project.id}-${closeModalOpen}`}
+        open={closeModalOpen}
+        onClose={() => setCloseModalOpen(false)}
+        project={project}
+        fin={fin}
+        epSummary={epSummary}
+        onConfirmClose={handleConfirmCloseProject}
+      />
     </div>
   );
 }

@@ -26,7 +26,7 @@ const ITEMS: BottomItem[] = [
   { href: "/", label: "Inicio", icon: House },
   { href: "/clientes", label: "Clientes", icon: UserCircle },
   { href: "/proyectos", label: "Proyectos", icon: ClipboardText },
-  { href: "/visitas", label: "Visitas", icon: MapPin, showBadge: true },
+  { href: "/visitas", label: "Órdenes", icon: MapPin, showBadge: true },
 ];
 
 export function MobileBottomNav({ onOpenMenu }: { onOpenMenu: () => void }) {
@@ -35,13 +35,15 @@ export function MobileBottomNav({ onOpenMenu }: { onOpenMenu: () => void }) {
 
   const unassignedCount = React.useMemo(
     () =>
-      snapshot.projects.reduce(
-        (acc, p) =>
-          acc +
-          calculateProjectFinancials(p, snapshot.expenses, snapshot.payments)
-            .unassignedServicesCount,
-        0
-      ),
+      snapshot.projects
+        .filter((p) => p.status === "en_curso" && p.projectType !== "subcontrato")
+        .reduce(
+          (acc, p) =>
+            acc +
+            calculateProjectFinancials(p, snapshot.expenses, snapshot.payments)
+              .unassignedServicesCount,
+          0
+        ),
     [snapshot.projects, snapshot.expenses, snapshot.payments]
   );
 

@@ -78,7 +78,7 @@ export function ProjectsTable({
     },
     {
       id: "charged",
-      header: "Cobrado",
+      header: "Acordado",
       align: "right",
       cellClassName: "tabular-nums",
       cell: ({ fin }) => formatMoney(fin.totalCharged),
@@ -153,7 +153,7 @@ export function ProjectsTable({
 
             <div className="grid grid-cols-3 gap-2 pt-1 text-xs">
               <div>
-                <div className="text-[var(--muted-foreground)]">Cobrado</div>
+                <div className="text-[var(--muted-foreground)]">Acordado</div>
                 <div className="tabular-nums font-medium mt-0.5">
                   {formatMoney(fin.totalCharged)}
                 </div>

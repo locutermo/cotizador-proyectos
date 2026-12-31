@@ -264,12 +264,55 @@ export function calculateProjectFinancials(
   };
 }
 
+export function isApprovedProject(project: Pick<Project, "status">): boolean {
+  return (
+    project.status === "en_curso" ||
+    project.status === "terminado" ||
+    project.status === "garantia"
+  );
+}
+
+export function isProjectActiveInPeriod(
+  project: Project,
+  expenses: Expense[],
+  payments: Payment[],
+  startIso: string,
+  endIso: string
+): boolean {
+  const projEnd = project.actualEndDate || project.estimatedEndDate || project.startDate;
+  if (project.startDate <= endIso && projEnd >= startIso) return true;
+  if (project.status === "en_curso") return true;
+  if (
+    (project.eps ?? []).some(
+      (ep) => ep.date >= startIso && ep.date <= endIso
+    )
+  ) {
+    return true;
+  }
+  if (
+    expenses.some(
+      (e) => e.projectId === project.id && e.date >= startIso && e.date <= endIso
+    )
+  ) {
+    return true;
+  }
+  if (
+    payments.some(
+      (p) => p.projectId === project.id && p.date >= startIso && p.date <= endIso
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export function calculateWarrantyFund(
   projects: Project[],
   expenses: Expense[],
   payments: Payment[]
 ): WarrantyFundSummary {
-  const totalReserved = projects.reduce(
+  const approved = projects.filter(isApprovedProject);
+  const totalReserved = approved.reduce(
     (acc, p) => acc + calculateProjectFinancials(p, expenses, payments).repairReserve,
     0
   );
@@ -326,6 +369,7 @@ export function calculateServiceProfitability(
   >();
 
   for (const project of projects) {
+    if (!isApprovedProject(project)) continue;
     const fin = calculateProjectFinancials(project, expenses, payments);
     if (fin.subtotalNet <= 0) continue;
 

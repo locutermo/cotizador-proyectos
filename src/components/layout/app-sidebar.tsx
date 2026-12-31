@@ -54,7 +54,7 @@ const NAV_GROUPS: NavGroup[] = [
       { href: "/proyectos", label: "Proyectos", icon: ClipboardText },
       {
         href: "/visitas",
-        label: "Visitas",
+        label: "Órdenes a maestros",
         icon: MapPin,
         showPendingBadge: true,
       },
@@ -108,15 +108,18 @@ export function AppSidebar({
     ajustes: true,
   });
 
+  // Count only active direct-quote projects that have services without an assigned worker
   const unassignedCount = React.useMemo(
     () =>
-      snapshot.projects.reduce(
-        (acc, p) =>
-          acc +
-          calculateProjectFinancials(p, snapshot.expenses, snapshot.payments)
-            .unassignedServicesCount,
-        0
-      ),
+      snapshot.projects
+        .filter((p) => p.status === "en_curso" && p.projectType !== "subcontrato")
+        .reduce(
+          (acc, p) =>
+            acc +
+            calculateProjectFinancials(p, snapshot.expenses, snapshot.payments)
+              .unassignedServicesCount,
+          0
+        ),
     [snapshot.projects, snapshot.expenses, snapshot.payments]
   );
 

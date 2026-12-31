@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CaretRight, CreditCard, MapPin } from "@/components/icons";
+import { CaretRight, CreditCard, FileText, MapPin, Plus } from "@/components/icons";
 import { ProjectsTable } from "@/components/shared/projects-table";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,10 +16,13 @@ import {
 } from "@/components/ui/primitives";
 import { useApp } from "@/contexts/app-context";
 import {
+  calculateProjectEpSummary,
   calculateProjectFinancials,
   calculateWarrantyFund,
   formatMoney,
   formatPct,
+  isApprovedProject,
+  isProjectActiveInPeriod,
 } from "@/domain/finance";
 
 type PeriodKey = "mes" | "trimestre" | "anio";
@@ -58,39 +61,85 @@ export default function HomePage() {
   const { snapshot, openDrawer } = useApp();
   const [period, setPeriod] = React.useState<PeriodKey>("mes");
 
-  const filteredProjects = React.useMemo(() => {
+  // Pending quotes (not yet approved) — separated so they never inflate real income/profit
+  const quotedProjects = React.useMemo(
+    () => snapshot.projects.filter((p) => p.status === "cotizado"),
+    [snapshot.projects]
+  );
+
+  const quotedTotal = React.useMemo(
+    () =>
+      quotedProjects.reduce(
+        (acc, p) =>
+          acc +
+          calculateProjectFinancials(p, snapshot.expenses, snapshot.payments)
+            .totalCharged,
+        0
+      ),
+    [quotedProjects, snapshot.expenses, snapshot.payments]
+  );
+
+  // Approved projects active in the selected period (excludes cotizado and cancelado)
+  const filteredApprovedProjects = React.useMemo(() => {
     const { start, end } = getPeriodRange(period);
     return snapshot.projects.filter(
-      (p) => p.startDate >= start && p.startDate <= end
+      (p) =>
+        isApprovedProject(p) &&
+        isProjectActiveInPeriod(p, snapshot.expenses, snapshot.payments, start, end)
     );
-  }, [snapshot.projects, period]);
+  }, [snapshot.projects, snapshot.expenses, snapshot.payments, period]);
+
+  // All non-cancelled projects active in period for the table below
+  const periodProjects = React.useMemo(() => {
+    const { start, end } = getPeriodRange(period);
+    return snapshot.projects
+      .filter(
+        (p) =>
+          p.status !== "cancelado" &&
+          isProjectActiveInPeriod(p, snapshot.expenses, snapshot.payments, start, end)
+      )
+      .sort((a, b) => b.startDate.localeCompare(a.startDate));
+  }, [snapshot.projects, snapshot.expenses, snapshot.payments, period]);
 
   const financialsList = React.useMemo(
     () =>
-      filteredProjects.map((p) => ({
+      filteredApprovedProjects.map((p) => ({
         project: p,
         fin: calculateProjectFinancials(p, snapshot.expenses, snapshot.payments),
+        ep: p.projectType === "subcontrato" ? calculateProjectEpSummary(p) : null,
       })),
-    [filteredProjects, snapshot.expenses, snapshot.payments]
+    [filteredApprovedProjects, snapshot.expenses, snapshot.payments]
   );
 
   const totals = React.useMemo(() => {
-    let totalCharged = 0;
+    let totalAgreed = 0;
+    let totalRecognized = 0;
+    let paidByClient = 0;
+    let pendingToCollect = 0;
     let totalExpenses = 0;
     let repairReserve = 0;
     let netProfit = 0;
-    let pendingToCollect = 0;
     let materiales = 0;
     let manoObra = 0;
     let trasladoOtros = 0;
     let workedDays = 0;
 
-    for (const { project, fin } of financialsList) {
-      totalCharged += fin.totalCharged;
+    for (const { project, fin, ep } of financialsList) {
+      totalAgreed += fin.totalCharged;
+      // For subcontract EP projects, recognize progress already executed in EPs for accurate to-date profit
+      const recognizedNet = ep ? ep.totalExecuted : fin.subtotalNet;
+      const recognizedTotal = ep ? ep.totalExecuted : fin.totalCharged;
+      const recognizedReserve = Math.round(
+        recognizedNet * ((project.reservePct || 0) / 100)
+      );
+      const recognizedProfit = recognizedNet - fin.totalExpenses - recognizedReserve;
+
+      totalRecognized += recognizedTotal;
+      paidByClient += fin.paidByClient;
+      pendingToCollect += Math.max(0, recognizedTotal - fin.paidByClient);
       totalExpenses += fin.totalExpenses;
-      repairReserve += fin.repairReserve;
-      netProfit += fin.netProfit;
-      pendingToCollect += fin.pendingToCollect;
+      repairReserve += recognizedReserve;
+      netProfit += recognizedProfit;
       materiales += fin.materiales;
       manoObra += fin.manoObra;
       trasladoOtros += fin.traslado + fin.otros;
@@ -98,11 +147,13 @@ export default function HomePage() {
     }
 
     return {
-      totalCharged,
+      totalAgreed,
+      totalRecognized,
+      paidByClient,
+      pendingToCollect,
       totalExpenses,
       repairReserve,
       netProfit,
-      pendingToCollect,
       materiales,
       manoObra,
       trasladoOtros,
@@ -124,14 +175,17 @@ export default function HomePage() {
   const pendingActions = React.useMemo(() => {
     const list: {
       id: string;
-      kind: "visit" | "payment";
+      kind: "visit" | "payment" | "quote";
       title: string;
       text: string;
       actionLabel: string;
       onAction: () => void;
     }[] = [];
 
+    // 1. Direct active projects with unassigned services
     for (const p of snapshot.projects) {
+      if (p.status !== "en_curso") continue;
+      if (p.projectType === "subcontrato") continue;
       const fin = calculateProjectFinancials(
         p,
         snapshot.expenses,
@@ -144,35 +198,68 @@ export default function HomePage() {
           title: p.title,
           text: `${fin.unassignedServicesCount} ${
             fin.unassignedServicesCount === 1
-              ? "servicio sin visita asignada"
-              : "servicios sin visita asignada"
+              ? "servicio sin maestro asignado"
+              : "servicios sin maestro asignado"
           }${p.commune ? ` · ${p.commune}` : ""}`,
-          actionLabel: "Planificar",
+          actionLabel: "Enviar a maestro",
           onAction: () => router.push(`/visitas?proyecto=${p.id}`),
         });
       }
     }
 
+    // 2. Approved projects with balance pending collection (for EP: executed EPs pending)
     for (const p of snapshot.projects) {
+      if (!isApprovedProject(p)) continue;
       const fin = calculateProjectFinancials(
         p,
         snapshot.expenses,
         snapshot.payments
       );
-      if (fin.pendingToCollect > 0) {
+      const collectible =
+        p.projectType === "subcontrato"
+          ? Math.max(0, calculateProjectEpSummary(p).totalExecuted - fin.paidByClient)
+          : fin.pendingToCollect;
+      if (collectible > 0) {
         list.push({
           id: `pay-${p.id}`,
           kind: "payment",
           title: p.title,
-          text: `Saldo por cobrar ${formatMoney(fin.pendingToCollect)}`,
+          text:
+            p.projectType === "subcontrato"
+              ? `EPs ejecutados por cobrar: ${formatMoney(collectible)}`
+              : `Saldo por cobrar ${formatMoney(collectible)}`,
           actionLabel: "Registrar cobro",
           onAction: () => openDrawer("payment", { projectId: p.id }),
         });
       }
     }
 
+    // 3. Sent quotes waiting for client approval
+    for (const p of quotedProjects) {
+      const fin = calculateProjectFinancials(
+        p,
+        snapshot.expenses,
+        snapshot.payments
+      );
+      list.push({
+        id: `quote-${p.id}`,
+        kind: "quote",
+        title: p.title,
+        text: `Presupuesto enviado por ${formatMoney(fin.totalCharged)} · pendiente de aprobación`,
+        actionLabel: "Revisar",
+        onAction: () => router.push(`/proyectos/${p.id}`),
+      });
+    }
+
     return list;
-  }, [snapshot.projects, snapshot.expenses, snapshot.payments, openDrawer, router]);
+  }, [
+    snapshot.projects,
+    snapshot.expenses,
+    snapshot.payments,
+    quotedProjects,
+    openDrawer,
+    router,
+  ]);
 
   const distributionParts = [
     { label: "Materiales", value: totals.materiales, color: "var(--chart-1)" },
@@ -199,29 +286,66 @@ export default function HomePage() {
       <PageHeader
         title="Inicio"
         actions={
-          <SegmentedControl
-            value={period}
-            onChange={setPeriod}
-            options={[
-              { value: "mes", label: "Este mes" },
-              { value: "trimestre", label: "3 meses" },
-              { value: "anio", label: "Año" },
-            ]}
-          />
+          <>
+            <SegmentedControl
+              value={period}
+              onChange={setPeriod}
+              options={[
+                { value: "mes", label: "Este mes" },
+                { value: "trimestre", label: "3 meses" },
+                { value: "anio", label: "Año" },
+              ]}
+            />
+            <Button variant="primary" onClick={() => openDrawer("project")}>
+              <Plus size={15} />
+              Nuevo proyecto
+            </Button>
+          </>
         }
       />
+
+      {quotedProjects.length > 0 ? (
+        <div className="mb-4 px-4 py-2.5 rounded-md border border-[var(--border)] bg-[var(--card)] flex flex-wrap items-center justify-between gap-2 text-[13px]">
+          <div className="flex items-center gap-2 min-w-0">
+            <FileText
+              size={15}
+              className="text-[var(--brand)] shrink-0"
+              weight="duotone"
+            />
+            <span className="text-[var(--muted-foreground)]">
+              <strong className="text-[var(--foreground)] font-medium">
+                {quotedProjects.length}{" "}
+                {quotedProjects.length === 1
+                  ? "presupuesto enviado"
+                  : "presupuestos enviados"}
+              </strong>{" "}
+              por{" "}
+              <span className="tabular-nums font-medium text-[var(--foreground)]">
+                {formatMoney(quotedTotal)}
+              </span>{" "}
+              (no se suman hasta aprobar la obra).
+            </span>
+          </div>
+          <Link
+            href="/proyectos"
+            className="text-xs font-medium text-[var(--brand)] hover:underline shrink-0"
+          >
+            Ver cotizaciones
+          </Link>
+        </div>
+      ) : null}
 
       <StatGrid
         items={[
           {
-            label: "Cobrado",
-            value: formatMoney(totals.totalCharged),
-            sub: `Por cobrar ${formatMoney(totals.pendingToCollect)}`,
+            label: "En obras (ejecutado)",
+            value: formatMoney(totals.totalRecognized),
+            sub: `Recibido ${formatMoney(totals.paidByClient)} · Por cobrar ${formatMoney(totals.pendingToCollect)}`,
           },
           {
             label: "Gastado",
             value: formatMoney(totals.totalExpenses),
-            sub: `${formatPct(totals.totalExpenses, totals.totalCharged)} de lo cobrado`,
+            sub: `${formatPct(totals.totalExpenses, totals.totalRecognized)} de lo ejecutado`,
           },
           {
             label: "Reservado para arreglos",
@@ -231,8 +355,12 @@ export default function HomePage() {
           {
             label: "Te queda",
             value: formatMoney(totals.netProfit),
-            sub: `Margen ${formatPct(totals.netProfit, totals.totalCharged)} · ${formatMoney(totals.profitPerDay)} por día`,
-            accentColor: "var(--success)",
+            sub:
+              totals.workedDays > 0
+                ? `Margen ${formatPct(totals.netProfit, totals.totalRecognized)} · ${formatMoney(totals.profitPerDay)} por día`
+                : `Margen ${formatPct(totals.netProfit, totals.totalRecognized)} · registra días en cada obra`,
+            accentColor:
+              totals.netProfit >= 0 ? "var(--success)" : "var(--error)",
           },
         ]}
       />
@@ -240,7 +368,7 @@ export default function HomePage() {
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 mt-4">
         <Panel className="lg:col-span-2 p-4">
           <h2 className="text-[13px] font-semibold mb-4">
-            Cómo se reparte lo cobrado
+            Cómo se reparte lo ejecutado
           </h2>
           <div className="h-2.5 rounded-full overflow-hidden flex bg-[var(--background)]">
             {distributionParts.map((part) => (
@@ -248,8 +376,8 @@ export default function HomePage() {
                 key={part.label}
                 style={{
                   width: `${
-                    totals.totalCharged > 0
-                      ? (part.value / totals.totalCharged) * 100
+                    totals.totalRecognized > 0
+                      ? (part.value / totals.totalRecognized) * 100
                       : 0
                   }%`,
                   backgroundColor: part.color,
@@ -275,7 +403,7 @@ export default function HomePage() {
                     {formatMoney(part.value)}
                   </td>
                   <td className="py-1.5 text-right tabular-nums whitespace-nowrap text-[var(--muted-foreground)] w-12">
-                    {formatPct(part.value, totals.totalCharged)}
+                    {formatPct(part.value, totals.totalRecognized)}
                   </td>
                 </tr>
               ))}
@@ -294,7 +422,7 @@ export default function HomePage() {
           />
           {pendingActions.length > 0 ? (
             <ul>
-              {pendingActions.slice(0, 5).map((item) => (
+              {pendingActions.slice(0, 6).map((item) => (
                 <li
                   key={item.id}
                   className="px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3 border-b border-[var(--border)] last:border-0"
@@ -306,11 +434,15 @@ export default function HomePage() {
                         color:
                           item.kind === "visit"
                             ? "var(--warning)"
-                            : "var(--muted-foreground)",
+                            : item.kind === "quote"
+                              ? "var(--brand)"
+                              : "var(--muted-foreground)",
                       }}
                     >
                       {item.kind === "visit" ? (
                         <MapPin size={16} />
+                      ) : item.kind === "quote" ? (
+                        <FileText size={16} />
                       ) : (
                         <CreditCard size={16} />
                       )}
@@ -355,7 +487,7 @@ export default function HomePage() {
           }
         />
         <ProjectsTable
-          projects={filteredProjects}
+          projects={periodProjects}
           clients={snapshot.clients}
           expenses={snapshot.expenses}
           payments={snapshot.payments}

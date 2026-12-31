@@ -4,10 +4,10 @@ export const clientInputSchema = z.object({
   kind: z.enum(["particular", "contratista"]),
   fullName: z.string().trim().min(1, "Ingresa el nombre o razón social"),
   rut: z.string().trim().default(""),
-  phone: z.string().trim().min(1, "Ingresa un teléfono de contacto"),
+  phone: z.string().trim().default(""),
   email: z.string().trim().email("Correo inválido").or(z.literal("")),
-  address: z.string().trim().min(1, "Ingresa la dirección"),
-  commune: z.string().trim().min(1, "Selecciona una comuna"),
+  address: z.string().trim().default(""),
+  commune: z.string().trim().default(""),
   notes: z.string().trim().default(""),
 });
 

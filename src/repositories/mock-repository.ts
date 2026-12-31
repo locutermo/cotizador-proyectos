@@ -283,7 +283,7 @@ export class MockRepository implements AppRepository {
       quoteTitle: input.quoteTitle.trim() || db.settings.defaultQuoteTitle,
       address: input.address.trim() || client?.address || "",
       commune: input.commune.trim() || client?.commune || "",
-      status: input.projectType === "directo" ? "en_curso" : "en_curso",
+      status: input.projectType === "directo" ? "cotizado" : "en_curso",
       startDate: input.startDate,
       estimatedEndDate: input.estimatedEndDate,
       workedDays: 0,

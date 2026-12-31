@@ -45,6 +45,8 @@ export interface DrawerState {
   prefillClientName?: string;
   prefillAmount?: number;
   prefillNote?: string;
+  prefillDetail?: string;
+  prefillWorkerId?: string | null;
   returnToProject?: boolean;
 }
 

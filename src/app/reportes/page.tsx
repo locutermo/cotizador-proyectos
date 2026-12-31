@@ -116,7 +116,7 @@ export default function ReportesPage() {
     },
     {
       id: "charged",
-      header: "Cobrado",
+      header: "Acordado",
       align: "right",
       cellClassName: "tabular-nums",
       cell: (row) => formatMoney(row.totalCharged),
@@ -169,7 +169,7 @@ export default function ReportesPage() {
     },
     {
       id: "charged",
-      header: "Cobrado",
+      header: "Acordado",
       align: "right",
       cellClassName: "tabular-nums",
       cell: ({ stats }) => formatMoney(stats.totalCharged),
@@ -293,7 +293,7 @@ export default function ReportesPage() {
 
                 <div className="grid grid-cols-3 gap-2 pt-0.5 text-xs">
                   <div>
-                    <div className="text-[var(--muted-foreground)]">Cobrado</div>
+                    <div className="text-[var(--muted-foreground)]">Acordado</div>
                     <div className="tabular-nums font-medium mt-0.5">
                       {formatMoney(row.totalCharged)}
                     </div>
@@ -349,7 +349,7 @@ export default function ReportesPage() {
               </div>
 
               <div className="flex items-center justify-between gap-2 text-xs text-[var(--muted-foreground)] tabular-nums">
-                <span>Cobrado {formatMoney(stats.totalCharged)}</span>
+                <span>Acordado {formatMoney(stats.totalCharged)}</span>
                 {stats.pendingToCollect > 0 ? (
                   <span
                     className="font-medium"

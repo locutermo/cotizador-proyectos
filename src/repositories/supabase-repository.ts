@@ -493,7 +493,7 @@ export class SupabaseRepository implements AppRepository {
         quote_title: input.quoteTitle.trim() || DEFAULT_QUOTE_TITLE,
         address: input.address.trim(),
         commune: input.commune.trim(),
-        status: "en_curso",
+        status: input.projectType === "directo" ? "cotizado" : "en_curso",
         start_date: input.startDate,
         estimated_end_date: input.estimatedEndDate,
         worked_days: 0,

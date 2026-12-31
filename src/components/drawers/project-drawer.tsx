@@ -14,7 +14,6 @@ import { Combobox, type ComboboxOption } from "@/components/ui/combobox";
 import { Drawer } from "@/components/ui/drawer";
 import { MoneyInput } from "@/components/ui/money-input";
 import { Field, SegmentedControl, TextInput } from "@/components/ui/primitives";
-import { Select } from "@/components/ui/select";
 import { useApp, type PendingProjectDraft } from "@/contexts/app-context";
 import {
   daysBetween,
@@ -243,6 +242,12 @@ export function ProjectDrawer() {
       })),
     [snapshot.catalog]
   );
+
+  const sectionOptions = React.useMemo<ComboboxOption[]>(() => {
+    const set = new Set<string>(DEFAULT_QUOTE_SECTIONS);
+    services.forEach((s) => s.section && set.add(s.section));
+    return Array.from(set).map((sec) => ({ id: sec, label: sec }));
+  }, [services]);
 
   const subtotalNet = services.reduce((acc, s) => acc + serviceSubtotal(s), 0);
   const ivaAmount = includeIva ? Math.round(subtotalNet * (ivaPct / 100)) : 0;
@@ -801,25 +806,18 @@ export function ProjectDrawer() {
                           />
                         </>
                       ) : null}
-                      <div className="w-44">
-                        <Select
-                          compact
-                          aria-label="Sección"
+                      <div className="w-48">
+                        <Combobox
+                          id={`svc-sec-${idx}`}
                           value={row.section}
-                          onChange={(e) =>
-                            updateRow(idx, { section: e.target.value })
-                          }
-                        >
-                          {DEFAULT_QUOTE_SECTIONS.map((sec) => (
-                            <option key={sec} value={sec}>
-                              {sec}
-                            </option>
-                          ))}
-                          {!DEFAULT_QUOTE_SECTIONS.includes(row.section) &&
-                          row.section ? (
-                            <option value={row.section}>{row.section}</option>
-                          ) : null}
-                        </Select>
+                          displayValue={row.section}
+                          options={sectionOptions}
+                          placeholder="Sección..."
+                          creatable
+                          createPrefix="Usar sección"
+                          onSelect={(opt) => updateRow(idx, { section: opt.id })}
+                          onCreate={(label) => updateRow(idx, { section: label })}
+                        />
                       </div>
                     </div>
                     {services.length > 1 && (

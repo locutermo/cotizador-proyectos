@@ -3,6 +3,7 @@
 import * as React from "react";
 import { EXPENSE_CATEGORY_META } from "@/components/shared/domain-meta";
 import { Button } from "@/components/ui/button";
+import { Combobox, type ComboboxOption } from "@/components/ui/combobox";
 import { Drawer } from "@/components/ui/drawer";
 import { FilterChips } from "@/components/ui/filter-chips";
 import { MoneyInput } from "@/components/ui/money-input";
@@ -38,6 +39,7 @@ export function ExpenseDrawer() {
     snapshot,
     drawer,
     closeDrawer,
+    createWorker,
     createExpense,
     updateExpense,
     showToast,
@@ -48,6 +50,12 @@ export function ExpenseDrawer() {
     ? snapshot.expenses.find((e) => e.id === drawer.editId)
     : undefined;
   const isEditing = Boolean(editingExpense);
+
+  const initialWorkerId =
+    editingExpense?.workerId ?? drawer?.prefillWorkerId ?? null;
+  const initialWorker = initialWorkerId
+    ? snapshot.workers.find((w) => w.id === initialWorkerId)
+    : undefined;
 
   const [projectId, setProjectId] = React.useState(
     () =>
@@ -60,9 +68,18 @@ export function ExpenseDrawer() {
   const [category, setCategory] = React.useState<ExpenseCategory>(
     () => editingExpense?.category ?? drawer?.expenseCategory ?? "materiales"
   );
-  const [amount, setAmount] = React.useState(() => editingExpense?.amount ?? 0);
-  const [detail, setDetail] = React.useState(() => editingExpense?.detail ?? "");
-  const [vendor, setVendor] = React.useState(() => editingExpense?.vendor ?? "");
+  const [amount, setAmount] = React.useState(
+    () => editingExpense?.amount ?? drawer?.prefillAmount ?? 0
+  );
+  const [detail, setDetail] = React.useState(
+    () => editingExpense?.detail ?? drawer?.prefillDetail ?? ""
+  );
+  const [workerId, setWorkerId] = React.useState<string | null>(
+    () => initialWorkerId
+  );
+  const [vendor, setVendor] = React.useState(
+    () => editingExpense?.vendor ?? initialWorker?.fullName ?? ""
+  );
   const [date, setDate] = React.useState(
     () => editingExpense?.date ?? todayIsoDate()
   );
@@ -88,6 +105,8 @@ export function ExpenseDrawer() {
   );
 
   const isWarranty = category === "garantia";
+  const isLaborRelated = category === "mano_obra" || category === "garantia";
+
   const beforeValue = isWarranty
     ? warrantyFund.available
     : projectFin?.netProfit ?? 0;
@@ -98,9 +117,45 @@ export function ExpenseDrawer() {
     [snapshot.clients]
   );
 
+  const workerOptions = React.useMemo<ComboboxOption[]>(
+    () =>
+      snapshot.workers.map((w) => ({
+        id: w.id,
+        label: w.fullName,
+        sub:
+          w.dailyRate > 0
+            ? `${w.specialty} · ${formatMoney(w.dailyRate)}/día`
+            : w.specialty,
+      })),
+    [snapshot.workers]
+  );
+
+  const selectedWorker = workerId
+    ? snapshot.workers.find((w) => w.id === workerId)
+    : undefined;
+
+  const handleSelectWorker = (nextId: string) => {
+    const w = snapshot.workers.find((x) => x.id === nextId);
+    setWorkerId(nextId);
+    if (w) {
+      setVendor(w.fullName);
+      if (amount === 0 && w.dailyRate > 0) {
+        setAmount(w.dailyRate);
+      }
+    }
+  };
+
+  const handleCreateWorker = async (name: string) => {
+    const created = await createWorker({ fullName: name });
+    setWorkerId(created.id);
+    setVendor(created.fullName);
+    showToast(`Maestro "${created.fullName}" agregado`);
+  };
+
   const handleSave = async () => {
     const parsed = expenseInputSchema.safeParse({
       projectId,
+      workerId: isLaborRelated ? workerId : null,
       category,
       amount,
       detail,
@@ -179,7 +234,12 @@ export function ExpenseDrawer() {
         <FilterChips
           layout="grid"
           value={category}
-          onChange={setCategory}
+          onChange={(next) => {
+            setCategory(next);
+            if (next !== "mano_obra" && next !== "garantia") {
+              setWorkerId(null);
+            }
+          }}
           options={CATEGORY_OPTIONS}
         />
         {isWarranty && (
@@ -208,7 +268,11 @@ export function ExpenseDrawer() {
           id="ex-detail"
           value={detail}
           invalid={Boolean(errors.detail)}
-          placeholder="Adhesivo de montaje y tornillos"
+          placeholder={
+            isLaborRelated
+              ? "Instalación piso vinílico, jornadas de pintura..."
+              : "Adhesivo de montaje y tornillos"
+          }
           onChange={(e) => {
             setDetail(e.target.value);
             setErrors((prev) => ({ ...prev, detail: "" }));
@@ -216,15 +280,35 @@ export function ExpenseDrawer() {
         />
       </Field>
 
-      <div className="grid grid-cols-2 gap-3">
-        <Field id="ex-vendor" label="Proveedor" optional>
-          <TextInput
-            id="ex-vendor"
-            value={vendor}
-            placeholder="Sodimac"
-            onChange={(e) => setVendor(e.target.value)}
-          />
-        </Field>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {isLaborRelated ? (
+          <Field id="ex-worker" label="Maestro" optional>
+            <Combobox
+              id="ex-worker"
+              value={workerId ?? ""}
+              displayValue={selectedWorker?.fullName ?? vendor}
+              options={workerOptions}
+              placeholder="Buscar o crear maestro..."
+              creatable
+              createPrefix="Agregar maestro"
+              onSelect={(opt) => handleSelectWorker(opt.id)}
+              onCreate={(name) => handleCreateWorker(name)}
+              onClear={() => {
+                setWorkerId(null);
+                setVendor("");
+              }}
+            />
+          </Field>
+        ) : (
+          <Field id="ex-vendor" label="Proveedor" optional>
+            <TextInput
+              id="ex-vendor"
+              value={vendor}
+              placeholder="Sodimac, Imperial..."
+              onChange={(e) => setVendor(e.target.value)}
+            />
+          </Field>
+        )}
 
         <Field id="ex-date" label="Fecha">
           <TextInput

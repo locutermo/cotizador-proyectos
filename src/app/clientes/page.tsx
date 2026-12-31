@@ -97,7 +97,7 @@ export default function ClientesPage() {
     },
     {
       id: "charged",
-      header: "Cobrado",
+      header: "Acordado",
       align: "right",
       cellClassName: "tabular-nums",
       cell: ({ stats }) => formatMoney(stats.totalCharged),

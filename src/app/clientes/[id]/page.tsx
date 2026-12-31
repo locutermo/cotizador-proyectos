@@ -172,7 +172,7 @@ export default function ClienteDetailPage() {
             sub: `${stats.totalServices} servicios`,
           },
           {
-            label: "Cobrado",
+            label: "Acordado",
             value: formatMoney(stats.totalCharged),
           },
           {

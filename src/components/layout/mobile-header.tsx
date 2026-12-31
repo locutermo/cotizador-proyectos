@@ -9,7 +9,7 @@ function resolveTitle(pathname: string): string {
   if (pathname === "/") return "Inicio";
   if (pathname.startsWith("/clientes")) return "Clientes";
   if (pathname.startsWith("/proyectos")) return "Proyectos";
-  if (pathname.startsWith("/visitas")) return "Visitas";
+  if (pathname.startsWith("/visitas")) return "Órdenes a maestros";
   if (pathname.startsWith("/gastos")) return "Gastos";
   if (pathname.startsWith("/cobros")) return "Cobros";
   if (pathname.startsWith("/reportes")) return "Reportes";

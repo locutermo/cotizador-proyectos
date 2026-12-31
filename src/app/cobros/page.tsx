@@ -186,7 +186,7 @@ export default function CobrosPage() {
             accentColor: totalPending > 0 ? "var(--warning)" : undefined,
           },
           {
-            label: "Cobrado",
+            label: "Recibido",
             value: formatMoney(totalPaid),
             sub: `${history.length} pagos recibidos`,
           },

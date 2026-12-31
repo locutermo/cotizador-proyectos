@@ -8,6 +8,7 @@ import {
 } from "@/components/shared/domain-meta";
 import { Button } from "@/components/ui/button";
 import { DataTable, type DataTableColumn } from "@/components/ui/data-table";
+import { InlineMoneyCell } from "@/components/ui/inline-edit";
 import { MoneyInput } from "@/components/ui/money-input";
 import {
   PageHeader,
@@ -218,13 +219,10 @@ export default function AjustesPage() {
       header: "Cobro ref.",
       align: "right",
       cell: (item) => (
-        <MoneyInput
-          size="sm"
-          align="right"
+        <InlineMoneyCell
           value={item.referencePrice}
           ariaLabel={`Cobro referencial ${item.name}`}
-          className="w-24 ml-auto"
-          onChange={(amt) => updateCatalogItem(item.id, { referencePrice: amt })}
+          onCommit={(amt) => updateCatalogItem(item.id, { referencePrice: amt })}
         />
       ),
     },
@@ -234,13 +232,10 @@ export default function AjustesPage() {
       align: "right",
       hideBelow: "xl",
       cell: (item) => (
-        <MoneyInput
-          size="sm"
-          align="right"
+        <InlineMoneyCell
           value={item.referenceWorkerCost}
           ariaLabel={`Costo maestro referencial ${item.name}`}
-          className="w-24 ml-auto"
-          onChange={(amt) =>
+          onCommit={(amt) =>
             updateCatalogItem(item.id, { referenceWorkerCost: amt })
           }
         />
@@ -348,13 +343,10 @@ export default function AjustesPage() {
       header: "Por día",
       align: "right",
       cell: (w) => (
-        <MoneyInput
-          size="sm"
-          align="right"
+        <InlineMoneyCell
           value={w.dailyRate}
           ariaLabel={`Tarifa diaria ${w.fullName}`}
-          className="w-24 ml-auto"
-          onChange={(amt) => updateWorker(w.id, { dailyRate: amt })}
+          onCommit={(amt) => updateWorker(w.id, { dailyRate: amt })}
         />
       ),
     },

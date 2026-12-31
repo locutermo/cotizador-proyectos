@@ -1,8 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { ArrowRight, Plus, Ruler, Trash } from "@/components/icons";
+import { ArrowRight, Check, Plus, Ruler, Trash } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { InlineNumberCell } from "@/components/ui/inline-edit";
 import {
   EmptyState,
   Panel,
@@ -95,11 +96,10 @@ export function MeasurementsPanel({
   const handleUpdateItemQty = async (
     groupId: string,
     itemId: string,
-    raw: string
+    qty: number
   ) => {
     const group = groups.find((g) => g.id === groupId);
     if (!group) return;
-    const qty = parseDecimal(raw);
     await updateGroup(groupId, {
       items: group.items.map((i) =>
         i.id === itemId ? { ...i, quantity: qty } : i
@@ -137,6 +137,9 @@ export function MeasurementsPanel({
             const linkedService = group.linkedServiceId
               ? measurableServices.find((s) => s.id === group.linkedServiceId)
               : undefined;
+            const isOutOfSync = Boolean(
+              linkedService && Math.abs(linkedService.qty - calc.total) > 0.005
+            );
 
             return (
               <div key={group.id} className="p-4 space-y-3">
@@ -195,24 +198,15 @@ export function MeasurementsPanel({
                       >
                         <span className="truncate flex-1">{item.label}</span>
                         <div className="flex items-center gap-1.5 shrink-0">
-                          <input
-                            type="number"
-                            step="0.01"
-                            min={0}
-                            aria-label={`Medida ${item.label}`}
-                            defaultValue={item.quantity}
-                            onBlur={(e) =>
-                              handleUpdateItemQty(
-                                group.id,
-                                item.id,
-                                e.target.value
-                              )
+                          <InlineNumberCell
+                            value={item.quantity}
+                            unit={group.unit}
+                            allowZero
+                            ariaLabel={`Medida ${item.label}`}
+                            onCommit={(nextQty) =>
+                              handleUpdateItemQty(group.id, item.id, nextQty)
                             }
-                            className="w-20 h-7 px-2 text-right rounded border border-[var(--input-border)] bg-[var(--input-bg)] text-[var(--foreground)] tabular-nums text-xs"
                           />
-                          <span className="text-xs text-[var(--muted-foreground)] w-6">
-                            {group.unit}
-                          </span>
                           <button
                             type="button"
                             aria-label={`Quitar ${item.label}`}
@@ -319,16 +313,26 @@ export function MeasurementsPanel({
                     </div>
 
                     {linkedService ? (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() =>
-                          onApplyToService(linkedService.id, calc.total)
-                        }
-                      >
-                        Aplicar {formatQty(calc.total)} {group.unit}
-                        <ArrowRight size={13} />
-                      </Button>
+                      isOutOfSync ? (
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          onClick={() =>
+                            onApplyToService(linkedService.id, calc.total)
+                          }
+                        >
+                          Actualizar a {formatQty(calc.total)} {group.unit}
+                          <ArrowRight size={13} />
+                        </Button>
+                      ) : (
+                        <span
+                          className="inline-flex items-center gap-1 text-xs font-medium"
+                          style={{ color: "var(--success)" }}
+                        >
+                          <Check size={13} weight="bold" />
+                          Sincronizado ({formatQty(calc.total)} {group.unit})
+                        </span>
+                      )
                     ) : null}
                   </div>
                 ) : null}

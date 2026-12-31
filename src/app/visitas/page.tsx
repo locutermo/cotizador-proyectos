@@ -250,7 +250,7 @@ function VisitasWorkspace({
   return (
     <div>
       <PageHeader
-        title="Visitas"
+        title="Órdenes a maestros"
         actions={
           <Select
             aria-label="Proyecto"
@@ -391,7 +391,7 @@ function VisitasWorkspace({
           {/* Scheduled Visits History for this project */}
           <Panel className="overflow-hidden">
             <PanelHeader
-              title="Visitas programadas"
+              title="Órdenes programadas"
               right={
                 <span className="text-xs text-[var(--muted-foreground)] tabular-nums">
                   {projectOrders.length}
@@ -508,7 +508,7 @@ function VisitasWorkspace({
                 })}
               </ul>
             ) : (
-              <EmptyState text="Aún no hay visitas confirmadas para este proyecto" />
+              <EmptyState text="Aún no hay órdenes confirmadas para este proyecto" />
             )}
           </Panel>
         </div>
@@ -576,7 +576,7 @@ function VisitasWorkspace({
               disabled={selectedServices.length === 0 || saving}
               onClick={handleConfirmVisit}
             >
-              Confirmar visita
+              Confirmar orden de trabajo
             </Button>
           </Panel>
 

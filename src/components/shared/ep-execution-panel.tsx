@@ -13,6 +13,7 @@ import {
   Trash,
   X,
 } from "@/components/icons";
+import { InlineServiceAdder } from "@/components/shared/inline-service-adder";
 import { InlineServiceEditor } from "@/components/shared/inline-service-editor";
 import { ServiceStatusPicker } from "@/components/shared/service-status-picker";
 import { Button } from "@/components/ui/button";
@@ -33,6 +34,7 @@ import type {
   Project,
   ProjectEp,
   ProjectService,
+  ServiceCatalogItem,
   ServiceStatus,
   Worker,
 } from "@/domain/types";
@@ -174,6 +176,7 @@ export interface EpExecutionPanelProps {
   project: Project;
   payments: Payment[];
   workers: Worker[];
+  catalog: ServiceCatalogItem[];
   onAddEp: () => Promise<ProjectEp>;
   onUpdateEp: (
     epId: string,
@@ -191,7 +194,12 @@ export interface EpExecutionPanelProps {
     assignedWorkerId: string | null
   ) => Promise<void> | void;
   onCreateWorker: (fullName: string) => Promise<Worker>;
-  onAddService: () => void;
+  onCreateCatalogItem: (input: {
+    name: string;
+    defaultSection?: string;
+    unit: string;
+  }) => Promise<ServiceCatalogItem>;
+  onAddService: (input: ProjectServiceInput) => Promise<void> | void;
   onInlineUpdateService: (
     serviceId: string,
     patch: Partial<ProjectServiceInput>
@@ -205,12 +213,14 @@ export function EpExecutionPanel({
   project,
   payments,
   workers,
+  catalog,
   onAddEp,
   onUpdateEp,
   onDeleteEp,
   onUpdateAllocation,
   onStatusChange,
   onCreateWorker,
+  onCreateCatalogItem,
   onAddService,
   onInlineUpdateService,
   onDeleteService,
@@ -225,6 +235,7 @@ export function EpExecutionPanel({
   const [editingServiceId, setEditingServiceId] = React.useState<string | null>(
     null
   );
+  const [addingService, setAddingService] = React.useState(false);
   const [areaFilter, setAreaFilter] = React.useState<string>("all");
   const [itemFilter, setItemFilter] = React.useState<"all" | "active_ep" | "pending">("all");
   const [search, setSearch] = React.useState("");
@@ -339,13 +350,37 @@ export function EpExecutionPanel({
               <FileText size={14} />
               <span className="hidden sm:inline">PDF EP</span>
             </Button>
-            <Button variant="ghost" size="sm" onClick={onAddService}>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setAddingService((prev) => !prev)}
+            >
               <Plus size={13} />
               Partida
             </Button>
           </div>
         }
       />
+
+      {addingService ? (
+        <InlineServiceAdder
+          catalog={catalog}
+          showEpFields
+          existingAreas={areaNames}
+          existingSections={existingSections}
+          defaultArea={
+            areaFilter !== "all"
+              ? areaFilter
+              : areaNames[areaNames.length - 1] ?? "Primer Piso"
+          }
+          defaultSection={
+            existingSections[existingSections.length - 1] ?? "1. Tabiquería"
+          }
+          onCreateCatalogItem={onCreateCatalogItem}
+          onAdd={onAddService}
+          onCancel={() => setAddingService(false)}
+        />
+      ) : null}
 
       {/* Top Execution Progress Strip */}
       <div className="px-4 py-3.5 border-b border-[var(--border)] bg-[var(--sidebar)]/35 space-y-3">
@@ -600,7 +635,11 @@ export function EpExecutionPanel({
         <EmptyState
           text="Aún no hay partidas cargadas en este encargo."
           action={
-            <Button variant="outline" size="sm" onClick={onAddService}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setAddingService(true)}
+            >
               <Plus size={14} />
               Agregar primera partida
             </Button>
