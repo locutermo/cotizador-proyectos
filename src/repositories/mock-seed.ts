@@ -1,4 +1,4 @@
-import type { AppSnapshot } from "@/domain/types";
+import type { AppSnapshot, ProjectService } from "@/domain/types";
 
 export const DEFAULT_QUOTE_TITLE =
   "PRESUPUESTO DE INSTALACIÓN DE PISO FLOTANTE, PINTURA Y CERÁMICA";
@@ -7,6 +7,43 @@ export const DEFAULT_QUOTE_CONDITIONS = [
   "Forma de pago con el 50% al inicio y al término",
   "Instalación incluye mano de obra, con materiales.",
 ];
+
+function epSrv(
+  id: string,
+  area: string,
+  section: string,
+  itemCode: string,
+  name: string,
+  qty: number,
+  unit: string,
+  unitPrice: number,
+  epAllocations: Record<string, number> = {}
+): ProjectService {
+  const total = unit === "global" ? unitPrice : Math.round(qty * unitPrice);
+  const executed = Object.values(epAllocations).reduce((a, b) => a + b, 0);
+  const status =
+    total > 0 && executed >= total
+      ? "completado"
+      : executed > 0
+        ? "en_curso"
+        : "pendiente";
+
+  return {
+    id,
+    catalogId: null,
+    itemCode,
+    area,
+    section,
+    name,
+    qty,
+    unit,
+    unitPrice,
+    workerUnitCost: 0,
+    status,
+    note: "",
+    epAllocations,
+  };
+}
 
 export function createInitialSeed(): AppSnapshot {
   return {
@@ -152,7 +189,7 @@ export function createInitialSeed(): AppSnapshot {
         id: "w1",
         fullName: "Carlos Soto",
         phone: "+56 9 6120 4411",
-        specialty: "Pisos y terminaciones",
+        specialty: "Tabiquería, pisos y cerámica",
         dailyRate: 110000,
         active: true,
       },
@@ -223,8 +260,8 @@ export function createInitialSeed(): AppSnapshot {
         email: "obras@constructoranorte.cl",
         address: "Av. Apoquindo 4700, Of. 902",
         commune: "Las Condes",
-        notes: "Contratista. Entrega obras con precio fijo acordado.",
-        createdAt: "2026-12-18T12:00:00Z",
+        notes: "Contratista. Entrega planilla con precios fijos y pagos por EP.",
+        createdAt: "2026-12-01T12:00:00Z",
       },
     ],
     projects: [
@@ -273,6 +310,7 @@ export function createInitialSeed(): AppSnapshot {
             ],
           },
         ],
+        eps: [],
         defaultWorkerId: "w1",
         notes: "Incluye mano de obra con materiales. 50% al inicio y 50% al término.",
         createdAt: "2026-12-10T14:00:00Z",
@@ -333,6 +371,7 @@ export function createInitialSeed(): AppSnapshot {
         ivaPct: 19,
         quoteConditions: [...DEFAULT_QUOTE_CONDITIONS],
         measurements: [],
+        eps: [],
         defaultWorkerId: "w2",
         notes: "Incluye mano de obra con materiales. 50% al inicio y 50% al término.",
         createdAt: "2026-12-15T11:00:00Z",
@@ -454,6 +493,7 @@ export function createInitialSeed(): AppSnapshot {
         ivaPct: 19,
         quoteConditions: [...DEFAULT_QUOTE_CONDITIONS],
         measurements: [],
+        eps: [],
         defaultWorkerId: "w1",
         notes: "",
         createdAt: "2026-11-15T10:00:00Z",
@@ -501,52 +541,105 @@ export function createInitialSeed(): AppSnapshot {
         code: "PRY-104",
         clientId: "c4",
         projectType: "subcontrato",
-        title: "Oficina 902 (encargo contratista)",
+        title: "Remodelación Primer Piso y Pizzería (EP)",
         quoteTitle: "",
-        address: "Av. Apoquindo 4700, Of. 902",
+        address: "Av. Apoquindo 4700, Local 1 y Pizzería",
         commune: "Las Condes",
         status: "en_curso",
-        startDate: "2026-12-26",
-        estimatedEndDate: "2026-12-30",
-        workedDays: 3,
+        startDate: "2026-12-03",
+        estimatedEndDate: "2027-01-10",
+        workedDays: 18,
         reservePct: 8,
         includeIva: false,
         ivaPct: 19,
         quoteConditions: [],
         measurements: [],
+        eps: [
+          { id: "ep1", number: 1, label: "EP 1", date: "2026-12-05" },
+          { id: "ep2", number: 2, label: "EP 2", date: "2026-12-09" },
+          { id: "ep3", number: 3, label: "EP 3", date: "2026-12-13" },
+          { id: "ep4", number: 4, label: "EP 4", date: "2026-12-17" },
+          { id: "ep5", number: 5, label: "EP 5", date: "2026-12-21" },
+          { id: "ep6", number: 6, label: "EP 6", date: "2026-12-25" },
+          { id: "ep7", number: 7, label: "EP 7", date: "2026-12-29" },
+        ],
         defaultWorkerId: "w1",
-        notes: "Trabajo asignado por contratista a valor fijo.",
-        createdAt: "2026-12-24T10:00:00Z",
+        notes:
+          "Encargo de contratista con precios unitarios fijos y estados de pago (EP 1 a EP 7).",
+        createdAt: "2026-12-02T10:00:00Z",
         services: [
-          {
-            id: "s15",
-            catalogId: "cat_flotante",
-            section: "Instalación",
-            name: "Piso flotante alto tráfico (solo instalación)",
-            qty: 80,
-            unit: "m²",
-            unitPrice: 4000,
-            workerUnitCost: 3000,
-            status: "en_curso",
-            note: "Tarifa fija contratista $4.000/m² · pago maestro $3.000/m²",
-          },
-          {
-            id: "s16",
-            catalogId: "cat_puerta",
-            section: "Instalación",
-            name: "Puertas acústicas",
-            qty: 2,
-            unit: "unid",
-            unitPrice: 40000,
-            workerUnitCost: 25000,
-            status: "pendiente",
-            note: "Con burletes perimetrales",
-          },
+          // ── BLOQUE 1: PRIMER PISO (Total Neto $3.442.488) ──
+          epSrv("ep_b1_11", "Primer Piso", "1. Tabiquería", "1.1", "MO instalación pino perimetral", 1, "global", 120000, { ep1: 120000 }),
+          epSrv("ep_b1_12", "Primer Piso", "1. Tabiquería", "1.2", "MO trazado tabiquería", 1, "global", 50000, { ep1: 50000 }),
+          epSrv("ep_b1_13", "Primer Piso", "1. Tabiquería", "1.3", "Abrir rasgos ventanas", 1, "global", 150000, { ep2: 150000 }),
+          epSrv("ep_b1_14", "Primer Piso", "1. Tabiquería", "1.4", "Modificación tabiques diagonales", 1, "global", 35000, { ep3: 35000 }),
+          epSrv("ep_b1_15", "Primer Piso", "1. Tabiquería", "1.5", "Tabiquería metalcon interior", 31.3875, "m²", 9000, { ep1: 80000, ep2: 52488, ep4: 150000 }),
+          epSrv("ep_b1_16", "Primer Piso", "1. Tabiquería", "1.6", "Adicional destapar cajas, maderas e instalación maderas", 1, "global", 150000, { ep4: 150000 }),
+          epSrv("ep_b1_17", "Primer Piso", "1. Tabiquería", "1.7", "Forrado perimetral yeso cartón", 1, "global", 200000, { ep4: 100000, ep5: 100000 }),
+          epSrv("ep_b1_18", "Primer Piso", "1. Tabiquería", "1.8", "Tabiquería cielo", 48.9, "m²", 9000, { ep3: 100000, ep5: 340100 }),
+          epSrv("ep_b1_21", "Primer Piso", "2. Centro de puertas", "2.1", "MO instalación centro de puertas", 5, "unid", 20000),
+          epSrv("ep_b1_31", "Primer Piso", "3. Piso", "3.1", "MO instalación piso con GP y junquillo", 42, "m²", 5000, { ep7: 126000 }),
+          epSrv("ep_b1_32", "Primer Piso", "3. Piso", "3.2", "MO instalación piso vinílico en baños", 2, "unid", 35000, { ep7: 70000 }),
+          epSrv("ep_b1_41", "Primer Piso", "4. Impermeabilización baños y cerámica", "4.1", "MO instalación membrana baños", 2, "unid", 80000, { ep5: 160000 }),
+          epSrv("ep_b1_42", "Primer Piso", "4. Impermeabilización baños y cerámica", "4.2", "MO instalación cerámica muro baño", 2, "unid", 160000, { ep6: 320000 }),
+          epSrv("ep_b1_43", "Primer Piso", "4. Impermeabilización baños y cerámica", "4.3", "MO instalación cerámica muro cocina", 1, "global", 120000),
+          epSrv("ep_b1_51", "Primer Piso", "5. Pintura", "5.1", "Huincha tabiquería muros y cielo", 105, "ml", 900, { ep5: 94500 }),
+          epSrv("ep_b1_52", "Primer Piso", "5. Pintura", "5.2", "Esquineros metálicos", 70, "ml", 1200, { ep5: 84000 }),
+          epSrv("ep_b1_53", "Primer Piso", "5. Pintura", "5.3", "Cornizas", 41.6667, "ml", 1200, { ep5: 50000 }),
+          epSrv("ep_b1_54", "Primer Piso", "5. Pintura", "5.4", "Empaste muros", 110, "m²", 1200, { ep5: 132000 }),
+          epSrv("ep_b1_55", "Primer Piso", "5. Pintura", "5.5", "Empaste cielos", 49, "m²", 1200, { ep5: 58800 }),
+          epSrv("ep_b1_56", "Primer Piso", "5. Pintura", "5.6", "Lijado y aparejo muros", 110, "m²", 1200, { ep5: 132000 }),
+          epSrv("ep_b1_57", "Primer Piso", "5. Pintura", "5.7", "Lijado y aparejo cielos", 49, "m²", 1200, { ep5: 58800 }),
+          epSrv("ep_b1_58", "Primer Piso", "5. Pintura", "5.8", "2 manos esmalte al agua muros", 110, "m²", 2200, { ep6: 121000 }),
+          epSrv("ep_b1_59", "Primer Piso", "5. Pintura", "5.9", "2 manos esmalte al agua o látex cielos", 49, "m²", 2200, { ep6: 107800 }),
+          epSrv("ep_b1_510", "Primer Piso", "5. Pintura", "5.10", "Pintura centro puerta", 5, "unid", 15000),
+
+          // ── BLOQUE 2: PRIMER PISO — ETAPA 2 (Total Neto $3.681.488) ──
+          epSrv("ep_b2_a1", "Primer Piso (Etapa 2)", "Preliminares", "A1", "Demolición hall de acceso", 1, "global", 200000, { ep1: 200000 }),
+          epSrv("ep_b2_a2", "Primer Piso (Etapa 2)", "Preliminares", "A2", "Demolición resto primer piso", 1, "global", 400000, { ep3: 400000 }),
+          epSrv("ep_b2_11", "Primer Piso (Etapa 2)", "1. Tabiquería", "1.1", "MO instalación pino perimetral", 1, "global", 120000),
+          epSrv("ep_b2_12", "Primer Piso (Etapa 2)", "1. Tabiquería", "1.2", "MO trazado tabiquería", 1, "global", 50000, { ep3: 50000 }),
+          epSrv("ep_b2_13", "Primer Piso (Etapa 2)", "1. Tabiquería", "1.3", "Abrir rasgos ventanas", 0, "unid", 150000),
+          epSrv("ep_b2_14", "Primer Piso (Etapa 2)", "1. Tabiquería", "1.4", "Tabiquería metalcon interior", 31.3875, "m²", 9000),
+          epSrv("ep_b2_15", "Primer Piso (Etapa 2)", "1. Tabiquería", "1.5", "Forrado perimetral yeso cartón", 1, "global", 200000),
+          epSrv("ep_b2_16", "Primer Piso (Etapa 2)", "1. Tabiquería", "1.6", "Tabiquería cielo", 48.9, "m²", 9000),
+          epSrv("ep_b2_21", "Primer Piso (Etapa 2)", "2. Centro de puertas", "2.1", "MO instalación centro de puertas", 5, "unid", 20000),
+          epSrv("ep_b2_31", "Primer Piso (Etapa 2)", "3. Piso", "3.1", "MO instalación piso con GP y junquillo", 42, "m²", 5000),
+          epSrv("ep_b2_32", "Primer Piso (Etapa 2)", "3. Piso", "3.2", "MO instalación piso vinílico en baños", 2, "unid", 35000),
+          epSrv("ep_b2_41", "Primer Piso (Etapa 2)", "4. Impermeabilización baños y cerámica", "4.1", "MO instalación membrana baños", 2, "unid", 80000),
+          epSrv("ep_b2_42", "Primer Piso (Etapa 2)", "4. Impermeabilización baños y cerámica", "4.2", "MO instalación cerámica muro baño", 2, "unid", 160000),
+          epSrv("ep_b2_43", "Primer Piso (Etapa 2)", "4. Impermeabilización baños y cerámica", "4.3", "MO instalación cerámica muro cocina", 1, "global", 120000),
+          epSrv("ep_b2_51", "Primer Piso (Etapa 2)", "5. Pintura", "5.1", "Huincha tabiquería muros y cielo", 105, "ml", 900),
+          epSrv("ep_b2_52", "Primer Piso (Etapa 2)", "5. Pintura", "5.2", "Esquineros metálicos", 25, "ml", 1200),
+          epSrv("ep_b2_53", "Primer Piso (Etapa 2)", "5. Pintura", "5.3", "Cornizas", 65, "ml", 1200),
+          epSrv("ep_b2_54", "Primer Piso (Etapa 2)", "5. Pintura", "5.4", "Empaste muros", 110, "m²", 1200),
+          epSrv("ep_b2_55", "Primer Piso (Etapa 2)", "5. Pintura", "5.5", "Empaste cielos", 49, "m²", 1200),
+          epSrv("ep_b2_56", "Primer Piso (Etapa 2)", "5. Pintura", "5.6", "Lijado y aparejo muros", 110, "m²", 1200),
+          epSrv("ep_b2_57", "Primer Piso (Etapa 2)", "5. Pintura", "5.7", "Lijado y aparejo cielos", 49, "m²", 1200),
+          epSrv("ep_b2_58", "Primer Piso (Etapa 2)", "5. Pintura", "5.8", "2 manos esmalte al agua muros", 110, "m²", 2200),
+          epSrv("ep_b2_59", "Primer Piso (Etapa 2)", "5. Pintura", "5.9", "2 manos esmalte al agua o látex cielos", 49, "m²", 2200),
+          epSrv("ep_b2_510", "Primer Piso (Etapa 2)", "5. Pintura", "5.10", "Pintura centro puerta", 5, "unid", 15000),
+
+          // ── BLOQUE 3: 6. PIZZERIA (Total Neto $1.176.020) ──
+          epSrv("ep_b3_61", "Pizzería", "6. Pizzería", "6.1", "Sacar repisas madera", 1, "global", 50000, { ep1: 50000 }),
+          epSrv("ep_b3_62", "Pizzería", "6. Pizzería", "6.2", "Instalar lana mineral y plancha yeso cartón", 1, "global", 150000, { ep1: 150000 }),
+          epSrv("ep_b3_63", "Pizzería", "6. Pizzería", "6.3", "Tabiques pequeños", 1, "global", 50000, { ep1: 50000 }),
+          epSrv("ep_b3_64", "Pizzería", "6. Pizzería", "6.4", "Refuerzo cielo y colgar campana", 1, "global", 60000, { ep1: 60000 }),
+          epSrv("ep_b3_65", "Pizzería", "6. Pizzería", "6.5", "Esquineros", 9.6, "ml", 1200, { ep1: 11520 }),
+          epSrv("ep_b3_66", "Pizzería", "6. Pizzería", "6.6", "Huincha tabiquería muro", 33.6, "ml", 1000, { ep1: 33600 }),
+          epSrv("ep_b3_67", "Pizzería", "6. Pizzería", "6.7", "Empaste muros", 1, "global", 50000, { ep1: 50000 }),
+          epSrv("ep_b3_68", "Pizzería", "6. Pizzería", "6.8", "Lijado y aparejo muros", 51, "m²", 1200, { ep1: 30600, ep3: 30600 }),
+          epSrv("ep_b3_69", "Pizzería", "6. Pizzería", "6.9", "2 manos esmalte al agua muros", 51, "m²", 2200, { ep3: 112200 }),
+          epSrv("ep_b3_610", "Pizzería", "6. Pizzería", "6.10", "MO ceramista piso", 17, "m²", 12500, { ep1: 212500 }),
+          epSrv("ep_b3_611", "Pizzería", "6. Pizzería", "6.11", "MO ceramista zócalo", 1, "global", 35000, { ep1: 35000 }),
+          epSrv("ep_b3_612", "Pizzería", "6. Pizzería", "6.12", "MO ceramista salpicadero", 1, "global", 50000, { ep1: 50000 }),
+          epSrv("ep_b3_613", "Pizzería", "6. Pizzería", "6.13", "Desarmar y armar techo", 1, "global", 200000, { ep1: 200000 }),
+          epSrv("ep_b3_614", "Pizzería", "6. Pizzería", "6.14", "Instalar ventana y puerta", 1, "global", 100000, { ep3: 100000 }),
         ],
       },
     ],
     expenses: [
-      // Jorge Benites (p1) — incluye materiales + mano de obra + flete
+      // Jorge Benites (p1)
       {
         id: "e1",
         projectId: "p1",
@@ -584,7 +677,7 @@ export function createInitialSeed(): AppSnapshot {
         vendor: "Fletes Poniente",
         amount: 45000,
       },
-      // Nicolás González (p2) — pintura y albañilería
+      // Nicolás González (p2)
       {
         id: "e5",
         projectId: "p2",
@@ -622,7 +715,7 @@ export function createInitialSeed(): AppSnapshot {
         vendor: "",
         amount: 38000,
       },
-      // Andrés Valdivieso (p3) — mes anterior + uso garantía
+      // Andrés Valdivieso (p3)
       {
         id: "e9",
         projectId: "p3",
@@ -661,25 +754,45 @@ export function createInitialSeed(): AppSnapshot {
         vendor: "Carlos Soto",
         amount: 35000,
       },
-      // Constructora Norte (p4) — subcontrato
+      // Constructora Norte (p4 — EP subcontrato: gastos de mano de obra contratada por Luis)
       {
         id: "e13",
         projectId: "p4",
         workerId: "w1",
-        date: "2026-12-27",
+        date: "2026-12-08",
         category: "mano_obra",
-        detail: "Instalación piso flotante (80 m² × $3.000)",
+        detail: "Tabiquería, ceramista y techo Pizzería (EP 1–2)",
         vendor: "Carlos Soto",
-        amount: 240000,
+        amount: 920000,
       },
       {
         id: "e14",
         projectId: "p4",
-        date: "2026-12-27",
+        workerId: "w2",
+        date: "2026-12-18",
+        category: "mano_obra",
+        detail: "Demolición, empaste, lijado y pintura (EP 3–5)",
+        vendor: "Luis Paredes",
+        amount: 1180000,
+      },
+      {
+        id: "e15",
+        projectId: "p4",
+        workerId: "w3",
+        date: "2026-12-24",
+        category: "mano_obra",
+        detail: "Ayudante de obra (12 jornadas)",
+        vendor: "Mauricio Díaz",
+        amount: 780000,
+      },
+      {
+        id: "e16",
+        projectId: "p4",
+        date: "2026-12-20",
         category: "traslado",
-        detail: "Estacionamiento edificio",
+        detail: "Traslado de herramientas y estacionamientos",
         vendor: "",
-        amount: 22000,
+        amount: 95000,
       },
     ],
     payments: [
@@ -718,10 +831,50 @@ export function createInitialSeed(): AppSnapshot {
       {
         id: "pg5",
         projectId: "p4",
+        date: "2026-12-06",
+        method: "transferencia",
+        note: "EP 1",
+        amount: 1383220,
+      },
+      {
+        id: "pg6",
+        projectId: "p4",
+        date: "2026-12-10",
+        method: "transferencia",
+        note: "EP 2",
+        amount: 202488,
+      },
+      {
+        id: "pg7",
+        projectId: "p4",
+        date: "2026-12-14",
+        method: "transferencia",
+        note: "EP 3",
+        amount: 827800,
+      },
+      {
+        id: "pg8",
+        projectId: "p4",
+        date: "2026-12-18",
+        method: "transferencia",
+        note: "EP 4",
+        amount: 400000,
+      },
+      {
+        id: "pg9",
+        projectId: "p4",
+        date: "2026-12-22",
+        method: "transferencia",
+        note: "EP 5",
+        amount: 1210200,
+      },
+      {
+        id: "pg10",
+        projectId: "p4",
         date: "2026-12-26",
         method: "transferencia",
-        note: "Abono 50%",
-        amount: 200000,
+        note: "EP 6",
+        amount: 548800,
       },
     ],
     workOrders: [],

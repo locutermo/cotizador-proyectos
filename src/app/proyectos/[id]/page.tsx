@@ -20,6 +20,8 @@ import {
   PROJECT_STATUS_META,
   PROJECT_TYPE_LABELS,
 } from "@/components/shared/domain-meta";
+import { EpDocumentModal } from "@/components/shared/ep-document-modal";
+import { EpExecutionPanel } from "@/components/shared/ep-execution-panel";
 import { ExpensesList } from "@/components/shared/expenses-list";
 import { MeasurementsPanel } from "@/components/shared/measurements-panel";
 import { PaymentsList } from "@/components/shared/payments-list";
@@ -37,20 +39,25 @@ import { ProgressBar } from "@/components/ui/progress-bar";
 import { Select } from "@/components/ui/select";
 import { useApp } from "@/contexts/app-context";
 import {
+  calculateProjectEpSummary,
   calculateProjectFinancials,
   formatMoney,
   formatQty,
   formatShortDate,
   formatShortDateWithYear,
+  serviceEpExecuted,
+  serviceSubtotal,
 } from "@/domain/finance";
 import type {
   Expense,
   MeasurementGroup,
   Payment,
+  ProjectEp,
   ProjectService,
   ProjectStatus,
   ServiceStatus,
 } from "@/domain/types";
+import { createClientId, todayIsoDate } from "@/lib/utils";
 
 const SERVICE_STATUS_CYCLE: ServiceStatus[] = [
   "pendiente",
@@ -79,6 +86,7 @@ export default function ProyectoDetailPage() {
   } = useApp();
 
   const [quoteOpen, setQuoteOpen] = React.useState(false);
+  const [epDocOpen, setEpDocOpen] = React.useState(false);
 
   const project = snapshot.projects.find((p) => p.id === params.id);
 
@@ -107,6 +115,18 @@ export default function ProyectoDetailPage() {
     snapshot.expenses,
     snapshot.payments
   );
+
+  const epSummary = !isDirectQuote
+    ? calculateProjectEpSummary(project)
+    : null;
+  const executedPendingToCollect = epSummary
+    ? Math.max(0, epSummary.totalExecuted - fin.paidByClient)
+    : 0;
+  const executedNetProfit = epSummary
+    ? epSummary.totalExecuted -
+      fin.totalExpenses -
+      Math.round(epSummary.totalExecuted * ((project.reservePct || 0) / 100))
+    : 0;
 
   const projectExpenses = snapshot.expenses
     .filter((e) => e.projectId === project.id)
@@ -194,6 +214,114 @@ export default function ProyectoDetailPage() {
     showToast(`Cantidad actualizada a ${formatQty(qty)}`);
   };
 
+  const handleAddEp = async () => {
+    const currentEps = project.eps ?? [];
+    const nextNum =
+      currentEps.reduce((acc, e) => Math.max(acc, e.number), 0) + 1;
+    const newEp: ProjectEp = {
+      id: createClientId("ep"),
+      number: nextNum,
+      label: `EP ${nextNum}`,
+      date: todayIsoDate(),
+    };
+    await updateProject(project.id, { eps: [...currentEps, newEp] });
+    showToast(`${newEp.label} creado`);
+    return newEp;
+  };
+
+  const handleUpdateEp = async (
+    epId: string,
+    patch: Partial<Pick<ProjectEp, "label" | "date" | "note">>
+  ) => {
+    const nextEps = (project.eps ?? []).map((e) =>
+      e.id === epId ? { ...e, ...patch } : e
+    );
+    await updateProject(project.id, { eps: nextEps });
+  };
+
+  const handleDeleteEp = async (ep: ProjectEp) => {
+    const ok = await confirm({
+      title: `Eliminar ${ep.label}`,
+      description: `Se quitará ${ep.label} y los montos de avance asignados a ese período en las partidas del proyecto.`,
+      confirmLabel: "Eliminar EP",
+      variant: "danger",
+    });
+    if (!ok) return;
+
+    const nextEps = (project.eps ?? []).filter((e) => e.id !== ep.id);
+    const validIds = new Set(nextEps.map((e) => e.id));
+    await updateProject(project.id, { eps: nextEps });
+
+    for (const srv of project.services) {
+      if (srv.epAllocations && ep.id in srv.epAllocations) {
+        const nextAllocations = { ...srv.epAllocations };
+        delete nextAllocations[ep.id];
+        await updateProjectService(project.id, srv.id, {
+          epAllocations: nextAllocations,
+        });
+        const executed = serviceEpExecuted(
+          { epAllocations: nextAllocations },
+          validIds
+        );
+        const total = serviceSubtotal(srv);
+        const nextStatus: ServiceStatus =
+          total > 0 && executed >= total
+            ? "completado"
+            : executed > 0
+              ? "en_curso"
+              : "pendiente";
+        if (nextStatus !== srv.status) {
+          await updateProjectServiceStatus(project.id, srv.id, nextStatus);
+        }
+      }
+    }
+    showToast(`${ep.label} eliminado`);
+  };
+
+  const handleUpdateEpAllocation = async (
+    srv: ProjectService,
+    epId: string,
+    amount: number
+  ) => {
+    const nextAllocations: Record<string, number> = {
+      ...(srv.epAllocations ?? {}),
+    };
+    const clean = Math.max(0, Math.round(amount || 0));
+    if (clean > 0) {
+      nextAllocations[epId] = clean;
+    } else {
+      delete nextAllocations[epId];
+    }
+
+    await updateProjectService(project.id, srv.id, {
+      epAllocations: nextAllocations,
+    });
+
+    const validIds = new Set((project.eps ?? []).map((e) => e.id));
+    const executed = serviceEpExecuted(
+      { epAllocations: nextAllocations },
+      validIds
+    );
+    const total = serviceSubtotal(srv);
+    const nextStatus: ServiceStatus =
+      total > 0 && executed >= total
+        ? "completado"
+        : executed > 0
+          ? "en_curso"
+          : "pendiente";
+    if (nextStatus !== srv.status) {
+      await updateProjectServiceStatus(project.id, srv.id, nextStatus);
+    }
+  };
+
+  const handleCollectEp = (ep: ProjectEp, amount: number) => {
+    openDrawer("payment", {
+      projectId: project.id,
+      prefillAmount: amount,
+      prefillNote: ep.label,
+    });
+  };
+
   return (
     <div>
       <PageHeader
@@ -234,7 +362,12 @@ export default function ProyectoDetailPage() {
                 <FileText size={15} />
                 Presupuesto / PDF
               </Button>
-            ) : null}
+            ) : (
+              <Button variant="outline" onClick={() => setEpDocOpen(true)}>
+                <FileText size={15} />
+                Ejecución EP / PDF
+              </Button>
+            )}
             <Button
               variant="outline"
               onClick={() => openDrawer("expense", { projectId: project.id })}
@@ -358,7 +491,13 @@ export default function ProyectoDetailPage() {
 
             <div className="space-y-2">
               <div className="flex justify-between gap-3 font-medium">
-                <span>{project.includeIva ? "Cobrado (neto)" : "Cobrado"}</span>
+                <span>
+                  {!isDirectQuote
+                    ? "Contrato (precio fijo)"
+                    : project.includeIva
+                      ? "Cobrado (neto)"
+                      : "Cobrado"}
+                </span>
                 <span className="tabular-nums">
                   {formatMoney(fin.subtotalNet)}
                 </span>
@@ -458,99 +597,178 @@ export default function ProyectoDetailPage() {
                 por día
               </span>
             </div>
+
+            {epSummary && epSummary.totalExecuted < fin.subtotalNet ? (
+              <div className="mt-3 pt-3 border-t border-[var(--border)] flex justify-between items-baseline gap-2 text-xs">
+                <span className="text-[var(--muted-foreground)]">
+                  A la fecha (sobre {formatMoney(epSummary.totalExecuted)}{" "}
+                  ejecutados)
+                </span>
+                <span
+                  className="tabular-nums font-semibold shrink-0"
+                  style={{
+                    color:
+                      executedNetProfit >= 0
+                        ? "var(--success)"
+                        : "var(--error)",
+                  }}
+                >
+                  {formatMoney(executedNetProfit)}
+                </span>
+              </div>
+            ) : null}
           </Panel>
 
           <Panel className="p-4 text-[13px]">
             <div className="flex justify-between items-center mb-2">
-              <h2 className="text-[13px] font-semibold">Cobro al cliente</h2>
+              <h2 className="text-[13px] font-semibold">
+                {isDirectQuote ? "Cobro al cliente" : "Cobro al contratista"}
+              </h2>
               <span className="tabular-nums text-xs text-[var(--muted-foreground)]">
                 {Math.round(paidPct)}%
               </span>
             </div>
             <ProgressBar percent={paidPct} color="var(--success)" />
             <div className="mt-3 space-y-1.5">
+              {epSummary ? (
+                <div className="flex justify-between gap-3 text-[var(--muted-foreground)]">
+                  <span>Ejecutado en EPs ({Math.round(epSummary.progressPct)}%)</span>
+                  <span className="tabular-nums text-[var(--foreground)]">
+                    {formatMoney(epSummary.totalExecuted)}
+                  </span>
+                </div>
+              ) : null}
               <div className="flex justify-between gap-3">
                 <span>Recibido</span>
                 <span className="tabular-nums">
                   {formatMoney(fin.paidByClient)}
                 </span>
               </div>
-              <div className="flex justify-between gap-3 font-medium">
-                <span>Saldo</span>
-                <span
-                  className="tabular-nums"
-                  style={
-                    fin.pendingToCollect > 0
-                      ? { color: "var(--warning)" }
-                      : undefined
-                  }
-                >
-                  {fin.pendingToCollect > 0
-                    ? formatMoney(fin.pendingToCollect)
-                    : "Pagado"}
-                </span>
-              </div>
+              {epSummary ? (
+                <>
+                  <div className="flex justify-between gap-3 font-medium">
+                    <span>Por cobrar de EPs</span>
+                    <span
+                      className="tabular-nums"
+                      style={
+                        executedPendingToCollect > 0
+                          ? { color: "var(--warning)" }
+                          : { color: "var(--success)" }
+                      }
+                    >
+                      {executedPendingToCollect > 0
+                        ? formatMoney(executedPendingToCollect)
+                        : "Al día"}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-3 text-xs text-[var(--muted-foreground)] pt-1 border-t border-[var(--border)]">
+                    <span>Por ejecutar del contrato</span>
+                    <span className="tabular-nums">
+                      {formatMoney(epSummary.totalRemaining)}
+                    </span>
+                  </div>
+                </>
+              ) : (
+                <div className="flex justify-between gap-3 font-medium">
+                  <span>Saldo</span>
+                  <span
+                    className="tabular-nums"
+                    style={
+                      fin.pendingToCollect > 0
+                        ? { color: "var(--warning)" }
+                        : undefined
+                    }
+                  >
+                    {fin.pendingToCollect > 0
+                      ? formatMoney(fin.pendingToCollect)
+                      : "Pagado"}
+                  </span>
+                </div>
+              )}
             </div>
           </Panel>
         </div>
 
         <div className="lg:col-span-2 space-y-4">
-          <Panel className="overflow-hidden">
-            <PanelHeader
-              title="Servicios"
-              right={
-                <div className="flex items-center gap-2">
-                  {fin.pendingServicesCount > 0 ? (
-                    <span className="text-xs text-[var(--muted-foreground)]">
-                      {fin.pendingServicesCount} por hacer
-                    </span>
-                  ) : (
-                    <span
-                      className="text-xs"
-                      style={{ color: "var(--success)" }}
-                    >
-                      Completo
-                    </span>
-                  )}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() =>
-                      openDrawer("service", { projectId: project.id })
-                    }
-                  >
-                    <Plus size={13} />
-                    Agregar
-                  </Button>
-                </div>
+          {isDirectQuote ? (
+            <>
+              <Panel className="overflow-hidden">
+                <PanelHeader
+                  title="Servicios"
+                  right={
+                    <div className="flex items-center gap-2">
+                      {fin.pendingServicesCount > 0 ? (
+                        <span className="text-xs text-[var(--muted-foreground)]">
+                          {fin.pendingServicesCount} por hacer
+                        </span>
+                      ) : (
+                        <span
+                          className="text-xs"
+                          style={{ color: "var(--success)" }}
+                        >
+                          Completo
+                        </span>
+                      )}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() =>
+                          openDrawer("service", { projectId: project.id })
+                        }
+                      >
+                        <Plus size={13} />
+                        Agregar
+                      </Button>
+                    </div>
+                  }
+                />
+                <ProjectServicesList
+                  services={project.services}
+                  catalog={snapshot.catalog}
+                  mode="detailed"
+                  onCycleStatus={cycleServiceStatus}
+                  onEdit={(srv) =>
+                    openDrawer("service", {
+                      projectId: project.id,
+                      editId: srv.id,
+                    })
+                  }
+                  onDelete={handleDeleteService}
+                />
+              </Panel>
+
+              <MeasurementsPanel
+                groups={project.measurements}
+                services={project.services}
+                onChangeGroups={async (next) => {
+                  await updateProject(project.id, { measurements: next });
+                }}
+                onApplyToService={handleApplyMeasurement}
+                onRequestDeleteGroup={handleDeleteMeasurementGroup}
+              />
+            </>
+          ) : (
+            <EpExecutionPanel
+              project={project}
+              payments={projectPayments}
+              onAddEp={handleAddEp}
+              onUpdateEp={handleUpdateEp}
+              onDeleteEp={handleDeleteEp}
+              onUpdateAllocation={handleUpdateEpAllocation}
+              onAddService={() =>
+                openDrawer("service", { projectId: project.id })
               }
-            />
-            <ProjectServicesList
-              services={project.services}
-              catalog={snapshot.catalog}
-              mode="detailed"
-              onCycleStatus={cycleServiceStatus}
-              onEdit={(srv) =>
+              onEditService={(srv) =>
                 openDrawer("service", {
                   projectId: project.id,
                   editId: srv.id,
                 })
               }
-              onDelete={handleDeleteService}
+              onDeleteService={handleDeleteService}
+              onCollectEp={handleCollectEp}
+              onOpenPdf={() => setEpDocOpen(true)}
             />
-          </Panel>
-
-          {isDirectQuote ? (
-            <MeasurementsPanel
-              groups={project.measurements}
-              services={project.services}
-              onChangeGroups={async (next) => {
-                await updateProject(project.id, { measurements: next });
-              }}
-              onApplyToService={handleApplyMeasurement}
-              onRequestDeleteGroup={handleDeleteMeasurementGroup}
-            />
-          ) : null}
+          )}
 
           <Panel className="overflow-hidden">
             <PanelHeader
@@ -612,7 +830,15 @@ export default function ProyectoDetailPage() {
           expenses={snapshot.expenses}
           payments={snapshot.payments}
         />
-      ) : null}
+      ) : (
+        <EpDocumentModal
+          open={epDocOpen}
+          onClose={() => setEpDocOpen(false)}
+          project={project}
+          client={client}
+          settings={snapshot.settings}
+        />
+      )}
     </div>
   );
 }

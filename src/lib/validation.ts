@@ -13,13 +13,16 @@ export const clientInputSchema = z.object({
 
 export const projectServiceInputSchema = z.object({
   catalogId: z.string().nullable().optional(),
+  itemCode: z.string().trim().default(""),
+  area: z.string().trim().default(""),
   section: z.string().trim().default("Instalación"),
   name: z.string().trim().min(1, "Indica el servicio"),
-  qty: z.number().positive("La cantidad debe ser mayor a 0"),
+  qty: z.number().min(0, "La cantidad debe ser 0 o mayor"),
   unit: z.string().trim().min(1),
   unitPrice: z.number().int().min(0, "El cobro debe ser 0 o mayor"),
   workerUnitCost: z.number().int().min(0).default(0),
   note: z.string().trim().default(""),
+  epAllocations: z.record(z.string(), z.number().int().min(0)).optional(),
 });
 
 export const measurementItemSchema = z.object({
@@ -37,6 +40,14 @@ export const measurementGroupSchema = z.object({
   items: z.array(measurementItemSchema).default([]),
 });
 
+export const projectEpSchema = z.object({
+  id: z.string(),
+  number: z.number().int().positive(),
+  label: z.string().trim().min(1),
+  date: z.string().min(1),
+  note: z.string().optional(),
+});
+
 export const projectInputSchema = z.object({
   clientId: z.string().min(1, "Selecciona un cliente"),
   projectType: z.enum(["directo", "subcontrato"]).default("directo"),
@@ -51,6 +62,7 @@ export const projectInputSchema = z.object({
   ivaPct: z.number().min(0).max(30).default(19),
   quoteConditions: z.array(z.string()).default([]),
   measurements: z.array(measurementGroupSchema).default([]),
+  eps: z.array(projectEpSchema).default([]),
   advancePayment: z.number().int().min(0).default(0),
   notes: z.string().trim().default(""),
   services: z

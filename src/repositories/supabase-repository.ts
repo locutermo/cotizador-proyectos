@@ -86,6 +86,8 @@ function mapProjectService(row: DbProjectServiceRow): ProjectService {
   return {
     id: row.id,
     catalogId: row.catalog_id,
+    itemCode: row.item_code ?? "",
+    area: row.area_name ?? "",
     section: row.section_name ?? "Instalación",
     name: row.name,
     qty: Number(row.quantity) || 0,
@@ -94,6 +96,7 @@ function mapProjectService(row: DbProjectServiceRow): ProjectService {
     workerUnitCost: Number(row.worker_unit_cost_clp) || 0,
     status: row.status,
     note: row.description_for_worker,
+    epAllocations: row.ep_allocations ?? {},
     deletedAt: row.deleted_at ?? null,
   };
 }
@@ -123,6 +126,7 @@ function mapProject(
       ? row.quote_conditions
       : [],
     measurements: Array.isArray(row.measurements) ? row.measurements : [],
+    eps: Array.isArray(row.execution_eps) ? row.execution_eps : [],
     defaultWorkerId: row.default_worker_id,
     notes: row.notes,
     services,
@@ -497,6 +501,7 @@ export class SupabaseRepository implements AppRepository {
         iva_pct: input.ivaPct,
         quote_conditions: input.quoteConditions,
         measurements: input.measurements,
+        execution_eps: input.eps,
         notes: input.notes.trim(),
       })
       .select()
@@ -511,6 +516,8 @@ export class SupabaseRepository implements AppRepository {
           user_id: userId,
           project_id: projRow.id,
           catalog_id: s.catalogId ?? null,
+          item_code: s.itemCode.trim(),
+          area_name: s.area.trim(),
           section_name: s.section.trim() || "Instalación",
           name: s.name.trim(),
           quantity: s.unit === "global" ? 1 : s.qty,
@@ -519,6 +526,7 @@ export class SupabaseRepository implements AppRepository {
           worker_unit_cost_clp: s.workerUnitCost ?? 0,
           status: "pendiente",
           description_for_worker: s.note.trim(),
+          ep_allocations: s.epAllocations ?? {},
           sort_order: idx,
         }))
       )
@@ -566,6 +574,7 @@ export class SupabaseRepository implements AppRepository {
         | "ivaPct"
         | "quoteConditions"
         | "measurements"
+        | "eps"
         | "defaultWorkerId"
         | "notes"
       >
@@ -591,6 +600,7 @@ export class SupabaseRepository implements AppRepository {
     if (patch.quoteConditions !== undefined)
       payload.quote_conditions = patch.quoteConditions;
     if (patch.measurements !== undefined) payload.measurements = patch.measurements;
+    if (patch.eps !== undefined) payload.execution_eps = patch.eps;
     if (patch.defaultWorkerId !== undefined)
       payload.default_worker_id = patch.defaultWorkerId;
     if (patch.notes !== undefined) payload.notes = patch.notes;
@@ -642,6 +652,8 @@ export class SupabaseRepository implements AppRepository {
         user_id: userId,
         project_id: projectId,
         catalog_id: input.catalogId ?? null,
+        item_code: input.itemCode.trim(),
+        area_name: input.area.trim(),
         section_name: input.section.trim() || "Instalación",
         name: input.name.trim(),
         quantity: input.unit === "global" ? 1 : input.qty,
@@ -650,6 +662,7 @@ export class SupabaseRepository implements AppRepository {
         worker_unit_cost_clp: input.workerUnitCost ?? 0,
         status: "pendiente",
         description_for_worker: input.note.trim(),
+        ep_allocations: input.epAllocations ?? {},
       })
       .select()
       .single();
@@ -666,6 +679,8 @@ export class SupabaseRepository implements AppRepository {
     const supabase = getSupabaseBrowserClient();
     const payload: Record<string, unknown> = {};
     if (patch.catalogId !== undefined) payload.catalog_id = patch.catalogId;
+    if (patch.itemCode !== undefined) payload.item_code = patch.itemCode.trim();
+    if (patch.area !== undefined) payload.area_name = patch.area.trim();
     if (patch.section !== undefined)
       payload.section_name = patch.section.trim() || "Instalación";
     if (patch.name !== undefined) payload.name = patch.name.trim();
@@ -678,6 +693,8 @@ export class SupabaseRepository implements AppRepository {
     if (patch.workerUnitCost !== undefined)
       payload.worker_unit_cost_clp = patch.workerUnitCost;
     if (patch.note !== undefined) payload.description_for_worker = patch.note.trim();
+    if (patch.epAllocations !== undefined)
+      payload.ep_allocations = patch.epAllocations;
 
     const { data, error } = await supabase
       .from("project_services")

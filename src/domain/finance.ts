@@ -4,6 +4,7 @@ import type {
   MeasurementGroup,
   Payment,
   Project,
+  ProjectEp,
   ProjectFinancials,
   ProjectService,
   ServiceCatalogItem,
@@ -28,6 +29,30 @@ export function serviceEstimatedLabor(
   }
   return Math.round(
     (Number(service.qty) || 0) * (Number(service.workerUnitCost) || 0)
+  );
+}
+
+export function serviceEpExecuted(
+  service: Pick<ProjectService, "epAllocations">,
+  validEpIds?: Set<string>
+): number {
+  const map = service.epAllocations;
+  if (!map) return 0;
+  let sum = 0;
+  for (const [epId, val] of Object.entries(map)) {
+    if (validEpIds && !validEpIds.has(epId)) continue;
+    sum += Math.max(0, Math.round(Number(val) || 0));
+  }
+  return sum;
+}
+
+export function serviceEpRemaining(
+  service: Pick<ProjectService, "qty" | "unitPrice" | "unit" | "epAllocations">,
+  validEpIds?: Set<string>
+): number {
+  return Math.max(
+    0,
+    serviceSubtotal(service) - serviceEpExecuted(service, validEpIds)
   );
 }
 
@@ -76,6 +101,96 @@ export function groupServicesBySection(
       subtotal: items.reduce((acc, s) => acc + serviceSubtotal(s), 0),
     };
   });
+}
+
+export interface EpAreaBlock {
+  area: string;
+  sections: ServiceSectionGroup[];
+  totalNet: number;
+  epTotals: Record<string, number>;
+  executedTotal: number;
+}
+
+export function groupServicesForEp(
+  services: ProjectService[],
+  eps: ProjectEp[]
+): EpAreaBlock[] {
+  const areaOrder: string[] = [];
+  const areaMap = new Map<string, ProjectService[]>();
+  const validEpIds = new Set(eps.map((e) => e.id));
+
+  for (const srv of services) {
+    const areaKey = srv.area?.trim() || "General";
+    if (!areaMap.has(areaKey)) {
+      areaOrder.push(areaKey);
+      areaMap.set(areaKey, []);
+    }
+    areaMap.get(areaKey)!.push(srv);
+  }
+
+  return areaOrder.map((area) => {
+    const items = areaMap.get(area) ?? [];
+    const epTotals: Record<string, number> = {};
+    for (const ep of eps) {
+      epTotals[ep.id] = items.reduce(
+        (acc, srv) =>
+          acc + Math.max(0, Math.round(Number(srv.epAllocations?.[ep.id]) || 0)),
+        0
+      );
+    }
+    const totalNet = items.reduce((acc, s) => acc + serviceSubtotal(s), 0);
+    const executedTotal = items.reduce(
+      (acc, s) => acc + serviceEpExecuted(s, validEpIds),
+      0
+    );
+    return {
+      area,
+      sections: groupServicesBySection(items),
+      totalNet,
+      epTotals,
+      executedTotal,
+    };
+  });
+}
+
+export interface ProjectEpSummary {
+  totalContracted: number;
+  totalExecuted: number;
+  totalRemaining: number;
+  progressPct: number;
+  epTotals: Record<string, number>;
+}
+
+export function calculateProjectEpSummary(project: Project): ProjectEpSummary {
+  const eps = project.eps ?? [];
+  const validEpIds = new Set(eps.map((e) => e.id));
+  const totalContracted = project.services.reduce(
+    (acc, s) => acc + serviceSubtotal(s),
+    0
+  );
+  const epTotals: Record<string, number> = {};
+  for (const ep of eps) {
+    epTotals[ep.id] = project.services.reduce(
+      (acc, s) =>
+        acc + Math.max(0, Math.round(Number(s.epAllocations?.[ep.id]) || 0)),
+      0
+    );
+  }
+  const totalExecuted = project.services.reduce(
+    (acc, s) => acc + serviceEpExecuted(s, validEpIds),
+    0
+  );
+  const totalRemaining = Math.max(0, totalContracted - totalExecuted);
+  const progressPct =
+    totalContracted > 0 ? Math.min(100, (totalExecuted / totalContracted) * 100) : 0;
+
+  return {
+    totalContracted,
+    totalExecuted,
+    totalRemaining,
+    progressPct,
+    epTotals,
+  };
 }
 
 export function calculateProjectFinancials(
@@ -263,7 +378,7 @@ export function formatNumber(amount: number): string {
 
 export function formatQty(value: number): string {
   return (Number(value) || 0).toLocaleString("es-CL", {
-    maximumFractionDigits: 2,
+    maximumFractionDigits: 4,
   });
 }
 

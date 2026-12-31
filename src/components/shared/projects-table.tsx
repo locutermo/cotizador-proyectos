@@ -5,13 +5,18 @@ import { useRouter } from "next/navigation";
 import { PROJECT_STATUS_META } from "@/components/shared/domain-meta";
 import { DataTable, type DataTableColumn } from "@/components/ui/data-table";
 import { MarginText, StatusDot } from "@/components/ui/primitives";
-import { calculateProjectFinancials, formatMoney } from "@/domain/finance";
+import {
+  calculateProjectEpSummary,
+  calculateProjectFinancials,
+  formatMoney,
+} from "@/domain/finance";
 import type { Client, Expense, Payment, Project, ProjectFinancials } from "@/domain/types";
 
 interface ProjectRow {
   project: Project;
   clientName: string;
   fin: ProjectFinancials;
+  epProgressPct?: number;
 }
 
 export function ProjectsTable({
@@ -35,6 +40,10 @@ export function ProjectsTable({
       project,
       clientName: clientMap.get(project.clientId) ?? "—",
       fin: calculateProjectFinancials(project, expenses, payments),
+      epProgressPct:
+        project.projectType === "subcontrato"
+          ? Math.round(calculateProjectEpSummary(project).progressPct)
+          : undefined,
     }));
   }, [projects, clients, expenses, payments]);
 
@@ -42,9 +51,16 @@ export function ProjectsTable({
     {
       id: "project",
       header: "Proyecto",
-      cell: ({ project, clientName }) => (
+      cell: ({ project, clientName, epProgressPct }) => (
         <>
-          <div className="font-medium">{project.title}</div>
+          <div className="font-medium flex items-center gap-2 flex-wrap">
+            <span>{project.title}</span>
+            {epProgressPct !== undefined ? (
+              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-medium tabular-nums bg-[var(--brand-soft)] text-[var(--brand)]">
+                EP · {epProgressPct}%
+              </span>
+            ) : null}
+          </div>
           <div className="text-xs text-[var(--muted-foreground)] mt-0.5">
             {clientName} · {project.commune}
           </div>
@@ -112,13 +128,20 @@ export function ProjectsTable({
       keyExtractor={(r) => r.project.id}
       onRowClick={(r) => router.push(`/proyectos/${r.project.id}`)}
       emptyText={emptyText}
-      renderMobileCard={({ project, clientName, fin }) => {
+      renderMobileCard={({ project, clientName, fin, epProgressPct }) => {
         const statusMeta = PROJECT_STATUS_META[project.status];
         return (
           <div className="space-y-2">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <div className="text-sm font-medium truncate">{project.title}</div>
+                <div className="text-sm font-medium flex items-center gap-1.5 min-w-0">
+                  <span className="truncate">{project.title}</span>
+                  {epProgressPct !== undefined ? (
+                    <span className="shrink-0 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium tabular-nums bg-[var(--brand-soft)] text-[var(--brand)]">
+                      EP {epProgressPct}%
+                    </span>
+                  ) : null}
+                </div>
                 <div className="text-xs text-[var(--muted-foreground)] truncate mt-0.5">
                   {clientName} · {project.commune}
                 </div>

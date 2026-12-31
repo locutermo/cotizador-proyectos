@@ -92,6 +92,8 @@ export interface Worker {
 export interface ProjectService {
   id: string;
   catalogId?: string | null;
+  itemCode?: string;
+  area?: string;
   section?: string;
   name: string;
   qty: number;
@@ -100,6 +102,7 @@ export interface ProjectService {
   workerUnitCost: number;
   status: ServiceStatus;
   note: string;
+  epAllocations?: Record<string, number>;
   deletedAt?: string | null;
 }
 
@@ -116,6 +119,14 @@ export interface MeasurementGroup {
   wastePct: number;
   linkedServiceId?: string | null;
   items: MeasurementItem[];
+}
+
+export interface ProjectEp {
+  id: string;
+  number: number;
+  label: string;
+  date: string; // YYYY-MM-DD
+  note?: string;
 }
 
 export interface Project {
@@ -137,6 +148,7 @@ export interface Project {
   ivaPct: number;
   quoteConditions: string[];
   measurements: MeasurementGroup[];
+  eps: ProjectEp[];
   defaultWorkerId?: string | null;
   notes: string;
   services: ProjectService[];

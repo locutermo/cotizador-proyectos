@@ -114,11 +114,12 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
     print-color-adjust: exact !important;
   }
 
-  body > *:not(#quote-print-overlay) {
+  body > *:not(#quote-print-overlay):not(#ep-print-overlay) {
     display: none !important;
   }
 
-  #quote-print-overlay {
+  #quote-print-overlay,
+  #ep-print-overlay {
     position: static !important;
     inset: auto !important;
     background: #ffffff !important;
@@ -127,7 +128,8 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
     display: block !important;
   }
 
-  #quote-print-sheet {
+  #quote-print-sheet,
+  #ep-print-sheet {
     box-shadow: none !important;
     border-radius: 0 !important;
     max-width: 100% !important;

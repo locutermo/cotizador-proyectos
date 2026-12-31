@@ -3,6 +3,7 @@ import type {
   ExpenseCategory,
   MeasurementGroup,
   PaymentMethod,
+  ProjectEp,
   ProjectStatus,
   ProjectType,
   ServiceStatus,
@@ -80,6 +81,7 @@ export interface DbProjectRow {
   iva_pct: number | null;
   quote_conditions: string[] | null;
   measurements: MeasurementGroup[] | null;
+  execution_eps: ProjectEp[] | null;
   default_worker_id: string | null;
   notes: string;
   created_at: string;
@@ -91,6 +93,8 @@ export interface DbProjectServiceRow {
   user_id: string;
   project_id: string;
   catalog_id: string | null;
+  item_code: string | null;
+  area_name: string | null;
   section_name: string | null;
   name: string;
   quantity: number;
@@ -99,6 +103,7 @@ export interface DbProjectServiceRow {
   worker_unit_cost_clp: number;
   status: ServiceStatus;
   description_for_worker: string;
+  ep_allocations: Record<string, number> | null;
   sort_order: number;
   deleted_at: string | null;
 }

@@ -53,6 +53,7 @@ export {
   SlidersHorizontal,
   Stack,
   Sun,
+  Table,
   Trash,
   Truck,
   UserCircle,

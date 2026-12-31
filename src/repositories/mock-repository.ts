@@ -26,7 +26,7 @@ import type {
 import type { AppRepository } from "./interfaces";
 import { createInitialSeed } from "./mock-seed";
 
-const STORAGE_KEY = "luis_carrasco_projects_v2";
+const STORAGE_KEY = "luis_carrasco_projects_v3";
 
 function readStore(): AppSnapshot {
   if (typeof window === "undefined") {
@@ -56,6 +56,7 @@ function readStore(): AppSnapshot {
               ? p.quoteConditions
               : [],
             measurements: Array.isArray(p.measurements) ? p.measurements : [],
+            eps: Array.isArray(p.eps) ? p.eps : [],
           }))
         : fallback.projects,
       expenses: Array.isArray(parsed.expenses) ? parsed.expenses : fallback.expenses,
@@ -296,6 +297,7 @@ export class MockRepository implements AppRepository {
             ? [...db.settings.defaultQuoteConditions]
             : [],
       measurements: input.measurements ?? [],
+      eps: input.eps ?? [],
       defaultWorkerId: db.workers.find((w) => !w.deletedAt)?.id ?? null,
       notes: input.notes.trim(),
       createdAt: new Date().toISOString(),
@@ -303,6 +305,8 @@ export class MockRepository implements AppRepository {
       services: input.services.map((srv) => ({
         id: createClientId("srv"),
         catalogId: srv.catalogId ?? null,
+        itemCode: srv.itemCode.trim(),
+        area: srv.area.trim(),
         section: srv.section.trim() || "Instalación",
         name: srv.name.trim(),
         qty: srv.unit === "global" ? 1 : srv.qty,
@@ -311,6 +315,7 @@ export class MockRepository implements AppRepository {
         workerUnitCost: srv.workerUnitCost ?? 0,
         status: "pendiente",
         note: srv.note.trim(),
+        epAllocations: srv.epAllocations ?? {},
         deletedAt: null,
       })),
     };
@@ -356,6 +361,7 @@ export class MockRepository implements AppRepository {
         | "ivaPct"
         | "quoteConditions"
         | "measurements"
+        | "eps"
         | "defaultWorkerId"
         | "notes"
       >
@@ -402,6 +408,8 @@ export class MockRepository implements AppRepository {
     const srv: ProjectService = {
       id: createClientId("srv"),
       catalogId: input.catalogId ?? null,
+      itemCode: input.itemCode.trim(),
+      area: input.area.trim(),
       section: input.section.trim() || "Instalación",
       name: input.name.trim(),
       qty: input.unit === "global" ? 1 : input.qty,
@@ -410,6 +418,7 @@ export class MockRepository implements AppRepository {
       workerUnitCost: input.workerUnitCost ?? 0,
       status: "pendiente",
       note: input.note.trim(),
+      epAllocations: input.epAllocations ?? {},
       deletedAt: null,
     };
     db.projects[idx] = {
@@ -436,6 +445,8 @@ export class MockRepository implements AppRepository {
     const updatedSrv: ProjectService = {
       ...prev,
       ...(patch.catalogId !== undefined ? { catalogId: patch.catalogId } : {}),
+      ...(patch.itemCode !== undefined ? { itemCode: patch.itemCode.trim() } : {}),
+      ...(patch.area !== undefined ? { area: patch.area.trim() } : {}),
       ...(patch.section !== undefined
         ? { section: patch.section.trim() || "Instalación" }
         : {}),
@@ -451,6 +462,9 @@ export class MockRepository implements AppRepository {
         ? { workerUnitCost: patch.workerUnitCost }
         : {}),
       ...(patch.note !== undefined ? { note: patch.note.trim() } : {}),
+      ...(patch.epAllocations !== undefined
+        ? { epAllocations: patch.epAllocations }
+        : {}),
     };
     const nextServices = [...project.services];
     nextServices[sIdx] = updatedSrv;

@@ -94,6 +94,7 @@ export interface AppRepository {
         | "ivaPct"
         | "quoteConditions"
         | "measurements"
+        | "eps"
         | "defaultWorkerId"
         | "notes"
       >

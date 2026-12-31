@@ -348,12 +348,20 @@ function VisitasWorkspace({
                                 done ? "line-through" : ""
                               }`}
                             >
+                              {srv.itemCode ? (
+                                <span className="font-mono text-xs text-[var(--muted-foreground)] mr-1.5">
+                                  {srv.itemCode}
+                                </span>
+                              ) : null}
                               {srv.name}
                             </span>
                             <StatusDot label={sst.label} color={sst.color} />
                           </div>
                           <div className="text-xs text-[var(--muted-foreground)] mt-0.5">
-                            {formatQty(srv.qty)} {srv.unit}
+                            {srv.area ? `${srv.area} · ` : ""}
+                            {srv.unit === "global"
+                              ? "Global"
+                              : `${formatQty(srv.qty)} ${srv.unit}`}
                             {srv.note ? ` · ${srv.note}` : ""}
                           </div>
                         </div>

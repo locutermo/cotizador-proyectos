@@ -33,6 +33,7 @@ export function ServiceDrawer() {
   const isOpen = drawer?.type === "service";
   const projectId = drawer?.projectId ?? "";
   const project = snapshot.projects.find((p) => p.id === projectId);
+  const isSubcontract = project?.projectType === "subcontrato";
   const editingService =
     project && drawer?.editId
       ? project.services.find((s) => s.id === drawer.editId)
@@ -40,7 +41,15 @@ export function ServiceDrawer() {
   const isEditing = Boolean(editingService);
 
   const defaultCat = snapshot.catalog[0];
+  const lastArea =
+    project?.services[project.services.length - 1]?.area || "Primer Piso";
 
+  const [itemCode, setItemCode] = React.useState(
+    () => editingService?.itemCode ?? ""
+  );
+  const [area, setArea] = React.useState(
+    () => editingService?.area ?? (isSubcontract ? lastArea : "")
+  );
   const [catalogId, setCatalogId] = React.useState<string | null>(
     () =>
       editingService?.catalogId ?? (isEditing ? null : defaultCat?.id ?? null)
@@ -75,6 +84,17 @@ export function ServiceDrawer() {
   const priceInputRef = React.useRef<HTMLInputElement>(null);
 
   const isGlobal = unit === "global";
+
+  const areaOptions = React.useMemo<ComboboxOption[]>(() => {
+    const existing = new Set<string>(["Primer Piso", "Segundo Piso", "General"]);
+    if (project) {
+      for (const s of project.services) {
+        if (s.area) existing.add(s.area);
+      }
+    }
+    if (area) existing.add(area);
+    return Array.from(existing).map((a) => ({ id: a, label: a }));
+  }, [project, area]);
 
   const sectionOptions = React.useMemo<ComboboxOption[]>(() => {
     const existing = new Set<string>(DEFAULT_QUOTE_SECTIONS);
@@ -161,6 +181,8 @@ export function ServiceDrawer() {
     if (!project) return;
     const parsed = projectServiceInputSchema.safeParse({
       catalogId,
+      itemCode: isSubcontract ? itemCode : undefined,
+      area: isSubcontract ? area : undefined,
       section,
       name,
       qty: isGlobal ? 1 : qty,
@@ -194,7 +216,15 @@ export function ServiceDrawer() {
   return (
     <Drawer
       open={isOpen && Boolean(project)}
-      title={isEditing ? "Editar servicio" : "Agregar servicio"}
+      title={
+        isEditing
+          ? isSubcontract
+            ? "Editar partida"
+            : "Editar servicio"
+          : isSubcontract
+            ? "Agregar partida"
+            : "Agregar servicio"
+      }
       onClose={closeDrawer}
       widthClass="max-w-[480px]"
       summary={
@@ -225,18 +255,58 @@ export function ServiceDrawer() {
             Cancelar
           </Button>
           <Button variant="primary" disabled={saving} onClick={handleSave}>
-            {isEditing ? "Guardar cambios" : "Agregar servicio"}
+            {isEditing
+              ? "Guardar cambios"
+              : isSubcontract
+                ? "Agregar partida"
+                : "Agregar servicio"}
           </Button>
         </>
       }
     >
-      <Field id="srv-section" label="Sección del presupuesto">
+      {isSubcontract ? (
+        <div className="grid grid-cols-3 gap-3">
+          <div className="col-span-2">
+            <Field id="srv-area" label="Bloque / Área">
+              <Combobox
+                id="srv-area"
+                value={area}
+                displayValue={area}
+                options={areaOptions}
+                placeholder="Primer Piso, Pizzería..."
+                creatable
+                createPrefix="Usar bloque"
+                onSelect={(opt) => setArea(opt.id)}
+                onCreate={(label) => setArea(label)}
+              />
+            </Field>
+          </div>
+          <Field id="srv-code" label="Código" optional>
+            <TextInput
+              id="srv-code"
+              value={itemCode}
+              placeholder="Ej: 1.5"
+              onChange={(e) => setItemCode(e.target.value)}
+              className="font-mono"
+            />
+          </Field>
+        </div>
+      ) : null}
+
+      <Field
+        id="srv-section"
+        label={isSubcontract ? "Capítulo / Sección" : "Sección del presupuesto"}
+      >
         <Combobox
           id="srv-section"
           value={section}
           displayValue={section}
           options={sectionOptions}
-          placeholder="Instalación, Pintura, Trabajo de albañilería..."
+          placeholder={
+            isSubcontract
+              ? "1. Tabiquería, 3. Piso, 5. Pintura..."
+              : "Instalación, Pintura, Trabajo de albañilería..."
+          }
           creatable
           createPrefix="Usar sección"
           onSelect={(opt) => setSection(opt.id)}
@@ -261,7 +331,14 @@ export function ServiceDrawer() {
         />
       </Field>
 
-      <Field id="srv-name" label="Descripción en el presupuesto">
+      <Field
+        id="srv-name"
+        label={
+          isSubcontract
+            ? "Descripción de la partida"
+            : "Descripción en el presupuesto"
+        }
+      >
         <TextInput
           id="srv-name"
           value={name}
@@ -327,7 +404,15 @@ export function ServiceDrawer() {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <Field
           id="srv-price"
-          label={isGlobal ? "Monto total" : `Cobro por ${unit}`}
+          label={
+            isSubcontract
+              ? isGlobal
+                ? "Precio fijo (global)"
+                : `Precio fijo contratista / ${unit}`
+              : isGlobal
+                ? "Monto total"
+                : `Cobro por ${unit}`
+          }
         >
           <MoneyInput
             ref={priceInputRef}

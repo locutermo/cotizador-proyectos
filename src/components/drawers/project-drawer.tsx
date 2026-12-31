@@ -23,12 +23,14 @@ import {
   serviceSubtotal,
 } from "@/domain/finance";
 import type { ProjectType } from "@/domain/types";
-import { addDaysIsoDate, todayIsoDate } from "@/lib/utils";
+import { addDaysIsoDate, createClientId, todayIsoDate } from "@/lib/utils";
 import { extractFieldErrors, projectInputSchema } from "@/lib/validation";
 
 interface DraftServiceRow {
   rowKey: string;
   catalogId: string | null;
+  itemCode: string;
+  area: string;
   section: string;
   name: string;
   qty: number;
@@ -110,6 +112,8 @@ export function ProjectDrawer() {
         services: pendingProjectDraft.services.map((s, idx) => ({
           rowKey: `restored-${idx}`,
           catalogId: s.catalogId,
+          itemCode: "",
+          area: "Primer Piso",
           section: s.section || "Instalación",
           name: s.name,
           qty: s.qty,
@@ -147,6 +151,8 @@ export function ProjectDrawer() {
         {
           rowKey: "row-0",
           catalogId: firstCat?.id ?? null,
+          itemCode: "1.1",
+          area: "Primer Piso",
           section: firstCat?.defaultSection ?? "Instalación",
           name: firstCat?.name ?? "",
           qty: 1,
@@ -347,8 +353,9 @@ export function ProjectDrawer() {
   };
 
   const handleAddRow = () => {
-    const lastSection =
-      services[services.length - 1]?.section || "Instalación";
+    const lastRow = services[services.length - 1];
+    const lastSection = lastRow?.section || "Instalación";
+    const lastArea = lastRow?.area || "Primer Piso";
     const usedIds = new Set(services.map((s) => s.catalogId));
     const nextCat =
       snapshot.catalog.find((c) => !usedIds.has(c.id)) ?? snapshot.catalog[0];
@@ -357,6 +364,8 @@ export function ProjectDrawer() {
       {
         rowKey: `row-${prev.length}-${Date.now()}`,
         catalogId: nextCat?.id ?? null,
+        itemCode: `1.${prev.length + 1}`,
+        area: lastArea,
         section: nextCat?.defaultSection ?? lastSection,
         name: nextCat?.name ?? "",
         qty: 1,
@@ -394,6 +403,17 @@ export function ProjectDrawer() {
 
       setSaving(true);
       try {
+        const nextEps =
+          projectType === "subcontrato" && (editingProject.eps?.length ?? 0) === 0
+            ? [
+                {
+                  id: createClientId("ep"),
+                  number: 1,
+                  label: "EP 1",
+                  date: startDate,
+                },
+              ]
+            : undefined;
         await updateProject(editingProject.id, {
           clientId,
           projectType,
@@ -407,6 +427,7 @@ export function ProjectDrawer() {
           includeIva,
           ivaPct,
           quoteConditions: parsedConditions,
+          ...(nextEps ? { eps: nextEps } : {}),
           notes,
         });
         closeDrawer();
@@ -431,10 +452,23 @@ export function ProjectDrawer() {
       ivaPct,
       quoteConditions: parsedConditions,
       measurements: [],
+      eps:
+        projectType === "subcontrato"
+          ? [
+              {
+                id: createClientId("ep"),
+                number: 1,
+                label: "EP 1",
+                date: startDate,
+              },
+            ]
+          : [],
       advancePayment,
       notes,
       services: services.map((s) => ({
         catalogId: s.catalogId,
+        itemCode: projectType === "subcontrato" ? s.itemCode : undefined,
+        area: projectType === "subcontrato" ? s.area || "Primer Piso" : undefined,
         section: s.section,
         name: s.name,
         qty: s.unit === "global" ? 1 : s.qty,
@@ -715,10 +749,14 @@ export function ProjectDrawer() {
           <div className="space-y-3 pt-5 border-t border-[var(--border)]">
             <div className="flex items-baseline justify-between gap-2 flex-wrap">
               <span className="text-xs font-semibold text-[var(--muted-foreground)]">
-                Servicios y partidas
+                {projectType === "subcontrato"
+                  ? "Partidas a precio fijo"
+                  : "Servicios y partidas"}
               </span>
               <span className="text-xs text-[var(--muted-foreground)]">
-                Agrupa por sección y edita precios unitarios o globales
+                {projectType === "subcontrato"
+                  ? "Precios definidos por el contratista · avanzarás por EP"
+                  : "Agrupa por sección y edita precios unitarios o globales"}
               </span>
             </div>
 
@@ -738,27 +776,51 @@ export function ProjectDrawer() {
                   key={row.rowKey}
                   className="rounded-md border border-[var(--border)] p-3 space-y-2.5"
                 >
-                  {/* Section & Delete row */}
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="w-48">
-                      <Select
-                        compact
-                        aria-label="Sección"
-                        value={row.section}
-                        onChange={(e) =>
-                          updateRow(idx, { section: e.target.value })
-                        }
-                      >
-                        {DEFAULT_QUOTE_SECTIONS.map((sec) => (
-                          <option key={sec} value={sec}>
-                            {sec}
-                          </option>
-                        ))}
-                        {!DEFAULT_QUOTE_SECTIONS.includes(row.section) &&
-                        row.section ? (
-                          <option value={row.section}>{row.section}</option>
-                        ) : null}
-                      </Select>
+                  {/* Section (& Area/Code for subcontract) & Delete row */}
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {projectType === "subcontrato" ? (
+                        <>
+                          <TextInput
+                            aria-label="Código de partida"
+                            value={row.itemCode}
+                            placeholder="Cód."
+                            onChange={(e) =>
+                              updateRow(idx, { itemCode: e.target.value })
+                            }
+                            className="!w-16 !h-8 font-mono text-xs"
+                          />
+                          <TextInput
+                            aria-label="Bloque o área"
+                            value={row.area}
+                            placeholder="Bloque (ej: Primer Piso)"
+                            onChange={(e) =>
+                              updateRow(idx, { area: e.target.value })
+                            }
+                            className="!w-36 !h-8 text-xs"
+                          />
+                        </>
+                      ) : null}
+                      <div className="w-44">
+                        <Select
+                          compact
+                          aria-label="Sección"
+                          value={row.section}
+                          onChange={(e) =>
+                            updateRow(idx, { section: e.target.value })
+                          }
+                        >
+                          {DEFAULT_QUOTE_SECTIONS.map((sec) => (
+                            <option key={sec} value={sec}>
+                              {sec}
+                            </option>
+                          ))}
+                          {!DEFAULT_QUOTE_SECTIONS.includes(row.section) &&
+                          row.section ? (
+                            <option value={row.section}>{row.section}</option>
+                          ) : null}
+                        </Select>
+                      </div>
                     </div>
                     {services.length > 1 && (
                       <button

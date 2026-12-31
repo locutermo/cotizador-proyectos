@@ -61,8 +61,9 @@ export function PaymentDrawer() {
   const [amount, setAmount] = React.useState(
     () =>
       editingPayment?.amount ??
-      projectBalances.get(computeInitialProjectId())?.pending ??
-      0
+      (drawer?.prefillAmount !== undefined
+        ? drawer.prefillAmount
+        : projectBalances.get(computeInitialProjectId())?.pending ?? 0)
   );
   const [method, setMethod] = React.useState<PaymentMethod>(
     () => editingPayment?.method ?? "transferencia"
@@ -70,7 +71,9 @@ export function PaymentDrawer() {
   const [date, setDate] = React.useState(
     () => editingPayment?.date ?? todayIsoDate()
   );
-  const [note, setNote] = React.useState(() => editingPayment?.note ?? "");
+  const [note, setNote] = React.useState(
+    () => editingPayment?.note ?? drawer?.prefillNote ?? ""
+  );
   const [errors, setErrors] = React.useState<Record<string, string>>({});
   const [saving, setSaving] = React.useState(false);
 

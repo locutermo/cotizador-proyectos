@@ -43,6 +43,8 @@ export interface DrawerState {
   projectId?: string;
   expenseCategory?: ExpenseCategory;
   prefillClientName?: string;
+  prefillAmount?: number;
+  prefillNote?: string;
   returnToProject?: boolean;
 }
 
@@ -157,6 +159,7 @@ interface AppContextValue {
         | "ivaPct"
         | "quoteConditions"
         | "measurements"
+        | "eps"
         | "defaultWorkerId"
         | "notes"
       >
@@ -551,6 +554,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           | "ivaPct"
           | "quoteConditions"
           | "measurements"
+          | "eps"
           | "defaultWorkerId"
           | "notes"
         >
