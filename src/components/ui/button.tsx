@@ -21,11 +21,11 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
           size === "sm" && "h-8 sm:h-7 px-2.5 text-xs",
           size === "icon" && "h-9 w-9 sm:h-8 sm:w-8 p-0",
           variant === "primary" &&
-            "bg-[var(--brand)] text-white border border-[var(--brand)] hover:bg-[var(--brand-hover)]",
+            "bg-[var(--brand-solid)] text-white border border-[var(--brand-solid)] hover:bg-[var(--brand-hover)] hover:border-[var(--brand-hover)]",
           variant === "outline" &&
-            "bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] hover:border-[var(--muted-foreground)]",
+            "bg-[var(--card)] text-[var(--foreground)] border border-[var(--input-border)] hover:bg-[var(--surface-hover)] hover:border-[var(--muted-foreground)]",
           variant === "ghost" &&
-            "bg-transparent text-[var(--muted-foreground)] border border-transparent hover:bg-[var(--sidebar)] hover:text-[var(--foreground)]",
+            "bg-transparent text-[var(--muted-foreground)] border border-transparent hover:bg-[var(--surface-hover)] hover:text-[var(--foreground)]",
           variant === "danger" &&
             "bg-transparent text-[var(--error)] border border-[var(--border)] hover:bg-[var(--error)]/10 hover:border-[var(--error)]",
           className

@@ -78,7 +78,7 @@ export function MobileBottomNav({ onOpenMenu }: { onOpenMenu: () => void }) {
                     className="absolute -top-1 -right-2 min-w-[16px] h-4 px-1 rounded-full text-[11px] leading-4 font-semibold text-center tabular-nums"
                     style={{
                       backgroundColor: "var(--warning)",
-                      color: "#000000",
+                      color: "var(--warning-foreground)",
                     }}
                   >
                     {unassignedCount}

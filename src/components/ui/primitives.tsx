@@ -13,7 +13,7 @@ export function Panel({
   return (
     <div
       className={cn(
-        "rounded-lg border border-[var(--border)] bg-[var(--card)]",
+        "rounded-lg border border-[var(--border)] bg-[var(--card)] shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:shadow-none",
         className
       )}
     >
@@ -165,7 +165,7 @@ export function SegmentedControl<T extends string>({
             className={cn(
               "h-7 sm:h-[26px] px-2.5 text-xs rounded-[5px] whitespace-nowrap cursor-pointer transition-colors shrink-0",
               active
-                ? "bg-[var(--card)] text-[var(--foreground)] font-medium shadow-[0_0_0_1px_var(--border)]"
+                ? "bg-[var(--popover)] text-[var(--foreground)] font-medium shadow-[0_1px_2px_rgba(15,23,42,0.06),0_0_0_1px_var(--border)]"
                 : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
             )}
           >
@@ -244,10 +244,10 @@ export const TextInput = React.forwardRef<
     ref={ref}
     aria-invalid={invalid || undefined}
     className={cn(
-      "w-full h-10 sm:h-9 px-2.5 rounded-md border bg-[var(--background)] text-[var(--foreground)] text-base sm:text-[13px] transition-shadow focus:outline-none focus:border-[var(--brand)] focus:ring-2 focus:ring-[var(--brand-soft)]",
+      "w-full h-10 sm:h-9 px-2.5 rounded-md border bg-[var(--input-bg)] text-[var(--foreground)] placeholder:text-[var(--muted-foreground)]/75 text-base sm:text-[13px] transition-shadow focus:outline-none focus:border-[var(--brand)] focus:ring-2 focus:ring-[var(--brand-soft)]",
       invalid
         ? "border-[var(--error)] ring-2 ring-[var(--error)]/15"
-        : "border-[var(--border)]",
+        : "border-[var(--input-border)]",
       className
     )}
     {...props}

@@ -118,7 +118,7 @@ function CommandPaletteDialog() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[6vh] sm:pt-[12vh] px-3.5 sm:px-4 bg-black/45"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-[6vh] sm:pt-[12vh] px-3.5 sm:px-4 bg-black/50 dark:bg-black/70 backdrop-blur-[1px]"
       onClick={(e) => {
         if (e.target === e.currentTarget) setCommandOpen(false);
       }}
@@ -127,7 +127,7 @@ function CommandPaletteDialog() {
         role="dialog"
         aria-modal="true"
         aria-label="Buscador rápido"
-        className="w-full max-w-lg rounded-lg border border-[var(--border)] bg-[var(--card)] shadow-2xl overflow-hidden"
+        className="w-full max-w-lg rounded-lg border border-[var(--border)] bg-[var(--popover)] shadow-2xl overflow-hidden"
       >
         <div className="h-12 px-3 flex items-center gap-2 border-b border-[var(--border)]">
           <MagnifyingGlass
@@ -177,8 +177,8 @@ function CommandPaletteDialog() {
                   type="button"
                   onMouseEnter={() => setHighlighted(idx)}
                   onClick={() => execute(item)}
-                  className={`w-full h-10 sm:h-9 px-2.5 rounded-md flex items-center gap-2.5 text-[13px] text-left cursor-pointer ${
-                    idx === activeIdx ? "bg-[var(--sidebar)]" : ""
+                  className={`w-full h-10 sm:h-9 px-2.5 rounded-md flex items-center gap-2.5 text-[13px] text-left cursor-pointer transition-colors ${
+                    idx === activeIdx ? "bg-[var(--surface-hover)]" : ""
                   }`}
                 >
                   <Icon

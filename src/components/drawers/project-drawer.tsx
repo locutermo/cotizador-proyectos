@@ -523,7 +523,7 @@ export function ProjectDrawer() {
                       type="button"
                       onClick={() => handleRemoveRow(idx)}
                       aria-label="Quitar servicio"
-                      className="w-9 h-9 sm:w-8 sm:h-8 rounded-md flex items-center justify-center text-[var(--muted-foreground)] hover:bg-[var(--sidebar)] hover:text-[var(--foreground)] cursor-pointer"
+                      className="w-9 h-9 sm:w-8 sm:h-8 rounded-md flex items-center justify-center text-[var(--muted-foreground)] hover:bg-[var(--surface-hover)] hover:text-[var(--foreground)] cursor-pointer"
                     >
                       <X size={15} />
                     </button>

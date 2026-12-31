@@ -165,7 +165,7 @@ export default function ClienteDetailPage() {
                 <button
                   type="button"
                   onClick={() => router.push(`/proyectos/${proj.id}`)}
-                  className="w-full px-3.5 sm:px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 text-left hover:bg-[var(--sidebar)] transition-colors cursor-pointer"
+                  className="w-full px-3.5 sm:px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 text-left hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">

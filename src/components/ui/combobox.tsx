@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { CaretDown, Plus } from "@/components/icons";
+import { CaretDown, Check, Plus } from "@/components/icons";
 import { cn, normalizeText } from "@/lib/utils";
 
 export interface ComboboxOption {
@@ -184,10 +184,10 @@ export function Combobox({
         }}
         onKeyDown={handleKeyDown}
         className={cn(
-          "w-full h-10 sm:h-9 pl-2.5 pr-7 rounded-md border bg-[var(--background)] text-[var(--foreground)] text-base sm:text-[13px] transition-shadow focus:outline-none focus:border-[var(--brand)] focus:ring-2 focus:ring-[var(--brand-soft)]",
+          "w-full h-10 sm:h-9 pl-2.5 pr-7 rounded-md border bg-[var(--input-bg)] text-[var(--foreground)] placeholder:text-[var(--muted-foreground)]/75 text-base sm:text-[13px] transition-shadow focus:outline-none focus:border-[var(--brand)] focus:ring-2 focus:ring-[var(--brand-soft)]",
           invalid
             ? "border-[var(--error)] ring-2 ring-[var(--error)]/15"
-            : "border-[var(--border)]"
+            : "border-[var(--input-border)] hover:border-[var(--muted-foreground)]"
         )}
       />
       <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] flex">
@@ -197,7 +197,7 @@ export function Combobox({
       {open && (
         <div
           ref={menuRef}
-          className="absolute left-0 right-0 top-[calc(100%+4px)] z-50 rounded-lg border border-[var(--border)] bg-[var(--card)] shadow-xl overflow-hidden"
+          className="absolute left-0 right-0 top-[calc(100%+4px)] z-50 rounded-lg border border-[var(--border)] bg-[var(--popover)] shadow-xl overflow-hidden"
         >
           <div id={listboxId} role="listbox" className="max-h-56 overflow-y-auto p-1">
             {matches.length > 0 ? (
@@ -210,19 +210,25 @@ export function Combobox({
                     type="button"
                     role="option"
                     aria-selected={isSelected}
+                    onMouseEnter={() => setHighlighted(idx)}
                     onMouseDown={(e) => {
                       e.preventDefault();
                       handlePick(opt);
                     }}
                     className={cn(
-                      "w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md text-[13px] text-left cursor-pointer transition-colors",
-                      isHi && "bg-[var(--sidebar)]",
+                      "w-full min-h-9 sm:min-h-8 flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md text-[13px] text-left cursor-pointer transition-colors",
+                      isHi && "bg-[var(--surface-hover)]",
                       isSelected
                         ? "text-[var(--brand)] font-medium"
                         : "text-[var(--foreground)]"
                     )}
                   >
-                    <span className="truncate">{opt.label}</span>
+                    <span className="truncate flex items-center gap-1.5">
+                      {isSelected ? (
+                        <Check size={13} weight="bold" className="shrink-0 text-[var(--brand)]" />
+                      ) : null}
+                      <span className="truncate">{opt.label}</span>
+                    </span>
                     {opt.sub && (
                       <span className="text-xs text-[var(--muted-foreground)] shrink-0 tabular-nums">
                         {opt.sub}
@@ -239,7 +245,7 @@ export function Combobox({
           </div>
 
           {canCreate && (
-            <div className="border-t border-[var(--border)] bg-[var(--background)] p-1.5 space-y-1.5">
+            <div className="border-t border-[var(--border)] bg-[var(--sidebar)] p-1.5 space-y-1.5">
               {unitOptions && unitOptions.length > 0 && (
                 <div className="flex items-center gap-1 px-1.5 flex-wrap">
                   <span className="text-xs text-[var(--muted-foreground)] mr-1">

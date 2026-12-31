@@ -39,7 +39,7 @@ export function Drawer({
   return (
     <div className="fixed inset-0 z-40">
       <div
-        className="absolute inset-0 bg-black/45"
+        className="absolute inset-0 bg-black/50 dark:bg-black/70 backdrop-blur-[1px]"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -58,7 +58,7 @@ export function Drawer({
             type="button"
             onClick={onClose}
             aria-label="Cerrar"
-            className="h-9 w-9 sm:h-8 sm:w-8 rounded-md flex items-center justify-center text-[var(--muted-foreground)] hover:bg-[var(--sidebar)] hover:text-[var(--foreground)] cursor-pointer shrink-0"
+            className="h-9 w-9 sm:h-8 sm:w-8 rounded-md flex items-center justify-center text-[var(--muted-foreground)] hover:bg-[var(--surface-hover)] hover:text-[var(--foreground)] cursor-pointer shrink-0"
           >
             <X size={16} />
           </button>

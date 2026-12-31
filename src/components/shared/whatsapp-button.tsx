@@ -21,7 +21,7 @@ export function WhatsAppButton({
       target="_blank"
       rel="noopener noreferrer"
       className={cn(
-        "inline-flex items-center justify-center gap-1.5 h-9 sm:h-8 px-3 rounded-md text-[13px] font-medium border border-[var(--border)] bg-[var(--card)] hover:border-[var(--muted-foreground)] transition-colors whitespace-nowrap",
+        "inline-flex items-center justify-center gap-1.5 h-9 sm:h-8 px-3 rounded-md text-[13px] font-medium border border-[var(--input-border)] bg-[var(--card)] hover:bg-[var(--surface-hover)] hover:border-[var(--muted-foreground)] transition-colors whitespace-nowrap",
         className
       )}
     >

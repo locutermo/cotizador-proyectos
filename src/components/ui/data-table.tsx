@@ -89,7 +89,7 @@ export function DataTable<T>({
                     onRowClick(row);
                   }
                 }}
-                className="p-3.5 active:bg-[var(--sidebar)] hover:bg-[var(--sidebar)]/60 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--brand)]"
+                className="p-3.5 active:bg-[var(--surface-hover)] hover:bg-[var(--surface-hover)]/70 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--brand)]"
               >
                 {renderMobileCard(row)}
               </div>
@@ -138,7 +138,7 @@ export function DataTable<T>({
                 className={cn(
                   "text-[13px]",
                   onRowClick &&
-                    "cursor-pointer hover:bg-[var(--sidebar)] transition-colors"
+                    "cursor-pointer hover:bg-[var(--surface-hover)] transition-colors"
                 )}
               >
                 {columns.map((col) => (

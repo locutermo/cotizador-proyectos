@@ -44,7 +44,7 @@ export function FilterChips<T extends string>({
               layout === "grid" && "text-left",
               active
                 ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand)] font-medium"
-                : "border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--muted-foreground)]"
+                : "border-[var(--input-border)] bg-[var(--input-bg)] text-[var(--foreground)] hover:bg-[var(--surface-hover)] hover:border-[var(--muted-foreground)]"
             )}
           >
             {Icon ? (

@@ -152,7 +152,7 @@ export function AppSidebar({
               onClick={onCollapseToggle}
               title="Expandir menú"
               aria-label="Expandir menú"
-              className="w-8 h-8 rounded-md bg-[var(--brand)] text-white flex items-center justify-center text-xs font-bold cursor-pointer"
+              className="w-8 h-8 rounded-md bg-[var(--brand-solid)] text-white flex items-center justify-center text-xs font-bold cursor-pointer"
             >
               LC
             </button>
@@ -163,7 +163,7 @@ export function AppSidebar({
                 onClick={isMobile ? onMobileClose : undefined}
                 className="flex items-center gap-2.5 min-w-0"
               >
-                <span className="w-8 h-8 rounded-md bg-[var(--brand)] text-white flex items-center justify-center text-xs font-bold shrink-0">
+                <span className="w-8 h-8 rounded-md bg-[var(--brand-solid)] text-white flex items-center justify-center text-xs font-bold shrink-0">
                   LC
                 </span>
                 <span className="text-sm font-semibold truncate">
@@ -422,7 +422,7 @@ export function AppSidebar({
                             <span
                               className="tabular-nums text-xs px-1.5 rounded"
                               style={{
-                                background: "rgba(245,158,11,0.16)",
+                                background: "var(--warning-soft)",
                                 color: "var(--warning)",
                               }}
                             >
@@ -453,7 +453,7 @@ export function AppSidebar({
             )}
           >
             <div className="flex items-center gap-2.5 min-w-0">
-              <span className="w-8 h-8 rounded-full bg-[var(--brand)] text-white flex items-center justify-center text-xs font-semibold shrink-0">
+              <span className="w-8 h-8 rounded-full bg-[var(--brand-solid)] text-white flex items-center justify-center text-xs font-semibold shrink-0">
                 LC
               </span>
               {!isCol && (
@@ -496,7 +496,7 @@ export function AppSidebar({
       {mobileOpen && (
         <div className="fixed inset-0 z-50 md:hidden">
           <div
-            className="absolute inset-0 bg-black/50"
+            className="absolute inset-0 bg-black/50 dark:bg-black/70 backdrop-blur-[1px]"
             onClick={onMobileClose}
             aria-hidden="true"
           />

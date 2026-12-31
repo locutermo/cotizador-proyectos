@@ -133,7 +133,7 @@ export function ExpensesList({
                   e.stopPropagation();
                   onDelete(exp.id);
                 }}
-                className="w-8 h-8 rounded-md inline-flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--error)] hover:bg-[var(--card)] cursor-pointer"
+                className="w-8 h-8 rounded-md inline-flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--error)] hover:bg-[var(--surface-hover)] cursor-pointer"
               >
                 <Trash size={14} />
               </button>

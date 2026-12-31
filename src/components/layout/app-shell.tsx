@@ -89,7 +89,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {toastMessage && (
         <div
           role="status"
-          className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] md:bottom-4 left-3.5 right-3.5 sm:left-auto sm:right-4 z-[60] rounded-lg border border-[var(--border)] bg-[var(--card)] shadow-lg px-4 h-11 flex items-center gap-2 text-[13px]"
+          className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] md:bottom-4 left-3.5 right-3.5 sm:left-auto sm:right-4 z-[60] rounded-lg border border-[var(--border)] bg-[var(--popover)] shadow-xl px-4 h-11 flex items-center gap-2 text-[13px]"
         >
           <CheckCircle
             size={16}

@@ -1,17 +1,25 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f7f8f9;
+  color-scheme: light;
+  --background: #f4f6f8;
   --card: #ffffff;
-  --sidebar: #f1f3f5;
-  --border: #e2e6ea;
+  --popover: #ffffff;
+  --sidebar: #eef1f5;
+  --surface-hover: #edf1f5;
+  --input-bg: #ffffff;
+  --input-border: #cbd3dc;
+  --border: #dce1e7;
   --foreground: #11161b;
-  --muted-foreground: #55616d;
+  --muted-foreground: #525f6c;
   --brand: #0b6e79;
+  --brand-solid: #0b6e79;
   --brand-hover: #095b65;
-  --brand-soft: rgba(11, 110, 121, 0.11);
+  --brand-soft: rgba(11, 110, 121, 0.1);
   --success: #15803d;
   --warning: #b45309;
+  --warning-foreground: #ffffff;
+  --warning-soft: rgba(180, 83, 9, 0.1);
   --error: #dc2626;
   --chart-1: #3b82f6;
   --chart-2: #6366f1;
@@ -19,18 +27,26 @@
 }
 
 .dark {
-  --background: #0d1014;
-  --card: #13181e;
-  --sidebar: #10141a;
-  --border: #232b35;
+  color-scheme: dark;
+  --background: #0b0e12;
+  --card: #12171e;
+  --popover: #18202a;
+  --sidebar: #0e1319;
+  --surface-hover: #1b2430;
+  --input-bg: #0d1117;
+  --input-border: #2c3745;
+  --border: #232c37;
   --foreground: #f1f5f9;
-  --muted-foreground: #9ca8b6;
-  --brand: #138a97;
-  --brand-hover: #18a0af;
-  --brand-soft: rgba(19, 138, 151, 0.16);
-  --success: #22c55e;
+  --muted-foreground: #9ba8b7;
+  --brand: #22b8c6;
+  --brand-solid: #0e7c88;
+  --brand-hover: #1291a0;
+  --brand-soft: rgba(34, 184, 198, 0.14);
+  --success: #34d399;
   --warning: #f59e0b;
-  --error: #ef4444;
+  --warning-foreground: #0b0e12;
+  --warning-soft: rgba(245, 158, 11, 0.14);
+  --error: #f87171;
   --chart-1: #60a5fa;
   --chart-2: #818cf8;
   --chart-4: #64748b;
@@ -39,6 +55,7 @@
 @theme inline {
   --color-background: var(--background);
   --color-card: var(--card);
+  --color-popover: var(--popover);
   --color-sidebar: var(--sidebar);
   --color-border: var(--border);
   --color-foreground: var(--foreground);
@@ -64,5 +81,19 @@ body {
 
 input[type="checkbox"],
 input[type="range"] {
-  accent-color: var(--brand);
+  accent-color: var(--brand-solid);
+}
+
+input[type="date"]::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.72;
+}
+
+input[type="date"]::-webkit-calendar-picker-indicator:hover {
+  opacity: 1;
+}
+
+* {
+  scrollbar-color: var(--input-border) transparent;
+  scrollbar-width: thin;
 }

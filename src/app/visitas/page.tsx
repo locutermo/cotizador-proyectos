@@ -218,7 +218,7 @@ function VisitasWorkspace({
           {unselectedPending.length > 0 && (
             <div
               className="px-4 py-3 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)]"
-              style={{ backgroundColor: "rgba(245,158,11,0.08)" }}
+              style={{ backgroundColor: "var(--warning-soft)" }}
             >
               <div className="flex items-start gap-2 text-[13px]">
                 <Warning
@@ -255,7 +255,7 @@ function VisitasWorkspace({
                       className={`flex items-start gap-3 px-4 py-3 ${
                         done
                           ? "opacity-55"
-                          : "cursor-pointer hover:bg-[var(--sidebar)]"
+                          : "cursor-pointer hover:bg-[var(--surface-hover)] transition-colors"
                       }`}
                     >
                       <input

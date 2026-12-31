@@ -197,7 +197,7 @@ export default function ProyectoDetailPage() {
                       workedDays: Math.max(0, Number(e.target.value) || 0),
                     })
                   }
-                  className="w-12 h-7 sm:h-6 px-1.5 text-center rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] tabular-nums text-xs"
+                  className="w-12 h-7 sm:h-6 px-1.5 text-center rounded border border-[var(--input-border)] bg-[var(--input-bg)] text-[var(--foreground)] tabular-nums text-xs"
                 />
                 días
               </span>

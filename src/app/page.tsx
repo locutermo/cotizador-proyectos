@@ -347,7 +347,7 @@ export default function HomePage() {
           right={
             <Link
               href="/proyectos"
-              className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-xs font-medium text-[var(--muted-foreground)] hover:bg-[var(--sidebar)] hover:text-[var(--foreground)] transition-colors"
+              className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-xs font-medium text-[var(--muted-foreground)] hover:bg-[var(--surface-hover)] hover:text-[var(--foreground)] transition-colors"
             >
               Ver todos
               <CaretRight size={13} />

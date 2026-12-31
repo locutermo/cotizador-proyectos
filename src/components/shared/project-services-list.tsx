@@ -111,7 +111,7 @@ export function ProjectServicesList({
             type="button"
             onClick={() => onCycleStatus(srv.id, srv.status)}
             title="Cambiar estado"
-            className="px-2 py-1 -ml-2 rounded hover:bg-[var(--sidebar)] cursor-pointer transition-colors"
+            className="px-2 py-1 -ml-2 rounded hover:bg-[var(--surface-hover)] cursor-pointer transition-colors"
           >
             <StatusDot label={meta.label} color={meta.color} />
           </button>
@@ -186,7 +186,7 @@ export function ProjectServicesList({
                 <button
                   type="button"
                   onClick={() => onCycleStatus(srv.id, srv.status)}
-                  className="px-2 py-1 -ml-2 rounded hover:bg-[var(--sidebar)] cursor-pointer"
+                  className="px-2 py-1 -ml-2 rounded hover:bg-[var(--surface-hover)] cursor-pointer"
                 >
                   <StatusDot label={meta.label} color={meta.color} />
                 </button>

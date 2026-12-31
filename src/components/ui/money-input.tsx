@@ -57,14 +57,14 @@ export const MoneyInput = React.forwardRef<HTMLInputElement, MoneyInputProps>(
             onChange(digits ? Number(digits) : 0);
           }}
           className={cn(
-            "w-full rounded-md border bg-[var(--background)] text-[var(--foreground)] tabular-nums pl-6 pr-2.5 transition-shadow focus:outline-none focus:border-[var(--brand)] focus:ring-2 focus:ring-[var(--brand-soft)]",
+            "w-full rounded-md border bg-[var(--input-bg)] text-[var(--foreground)] placeholder:text-[var(--muted-foreground)]/75 tabular-nums pl-6 pr-2.5 transition-shadow focus:outline-none focus:border-[var(--brand)] focus:ring-2 focus:ring-[var(--brand-soft)]",
             size === "sm" && "h-9 sm:h-8 text-sm sm:text-[13px]",
             size === "md" && "h-10 sm:h-9 text-base sm:text-[13px]",
             size === "lg" && "h-11 text-lg font-semibold",
             align === "right" && "text-right",
             invalid
               ? "border-[var(--error)] ring-2 ring-[var(--error)]/15"
-              : "border-[var(--border)]",
+              : "border-[var(--input-border)]",
             inputClassName
           )}
         />

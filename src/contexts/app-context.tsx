@@ -158,8 +158,20 @@ const themeListeners = new Set<() => void>();
 
 function subscribeTheme(cb: () => void): () => void {
   themeListeners.add(cb);
+  if (typeof window === "undefined") {
+    return () => {
+      themeListeners.delete(cb);
+    };
+  }
+  const mql = window.matchMedia("(prefers-color-scheme: dark)");
+  const onSystemChange = () => {
+    const stored = window.localStorage.getItem(THEME_KEY);
+    if (!stored) cb();
+  };
+  mql.addEventListener("change", onSystemChange);
   return () => {
     themeListeners.delete(cb);
+    mql.removeEventListener("change", onSystemChange);
   };
 }
 
@@ -197,15 +209,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const dataSource = getActiveDataSource();
 
-  // Sync external DOM class with active theme
+  // Sync external DOM class and color-scheme with active theme
   React.useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
+    document.documentElement.style.colorScheme = theme;
   }, [theme]);
 
   const toggleTheme = React.useCallback(() => {
     const next = readThemeSnapshot() === "dark" ? "light" : "dark";
     window.localStorage.setItem(THEME_KEY, next);
     document.documentElement.classList.toggle("dark", next === "dark");
+    document.documentElement.style.colorScheme = next;
     themeListeners.forEach((fn) => fn());
   }, []);
 
