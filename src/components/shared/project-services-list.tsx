@@ -88,12 +88,21 @@ export function ProjectServicesList({
     }
   };
 
+  const existingAreas = React.useMemo(
+    () =>
+      Array.from(
+        new Set(services.map((s) => s.area).filter(Boolean) as string[])
+      ),
+    [services]
+  );
+
   const renderEditingRow = (srv: ProjectService) => {
     if (!onInlineUpdate) return null;
     return (
       <InlineServiceEditor
         service={srv}
         existingSections={existingSectionNames}
+        existingAreas={existingAreas}
         onSave={async (patch) => {
           await onInlineUpdate(srv.id, patch);
           setEditingId(null);

@@ -169,6 +169,9 @@ export default function ProyectoDetailPage() {
   const existingSections = Array.from(
     new Set(project.services.map((s) => s.section).filter(Boolean) as string[])
   );
+  const existingAreas = Array.from(
+    new Set(project.services.map((s) => s.area).filter(Boolean) as string[])
+  );
 
   const isReadyToClose =
     project.status === "en_curso" &&
@@ -1120,6 +1123,7 @@ export default function ProyectoDetailPage() {
                   <InlineServiceAdder
                     catalog={snapshot.catalog}
                     existingSections={existingSections}
+                    existingAreas={existingAreas}
                     defaultSection={
                       existingSections[existingSections.length - 1] ??
                       "Instalación"

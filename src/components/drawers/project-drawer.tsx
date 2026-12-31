@@ -472,8 +472,8 @@ export function ProjectDrawer() {
       notes,
       services: services.map((s) => ({
         catalogId: s.catalogId,
-        itemCode: projectType === "subcontrato" ? s.itemCode : undefined,
-        area: projectType === "subcontrato" ? s.area || "Primer Piso" : undefined,
+        itemCode: "",
+        area: s.area || (projectType === "subcontrato" ? "Primer Piso" : ""),
         section: s.section,
         name: s.name,
         qty: s.unit === "global" ? 1 : s.qty,
@@ -781,30 +781,19 @@ export function ProjectDrawer() {
                   key={row.rowKey}
                   className="rounded-md border border-[var(--border)] p-3 space-y-2.5"
                 >
-                  {/* Section (& Area/Code for subcontract) & Delete row */}
+                  {/* Section (& Sector for subcontract) & Delete row */}
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <div className="flex items-center gap-2 flex-wrap">
                       {projectType === "subcontrato" ? (
-                        <>
-                          <TextInput
-                            aria-label="Código de partida"
-                            value={row.itemCode}
-                            placeholder="Cód."
-                            onChange={(e) =>
-                              updateRow(idx, { itemCode: e.target.value })
-                            }
-                            className="!w-16 !h-8 font-mono text-xs"
-                          />
-                          <TextInput
-                            aria-label="Bloque o área"
-                            value={row.area}
-                            placeholder="Bloque (ej: Primer Piso)"
-                            onChange={(e) =>
-                              updateRow(idx, { area: e.target.value })
-                            }
-                            className="!w-36 !h-8 text-xs"
-                          />
-                        </>
+                        <TextInput
+                          aria-label="Sector o bloque"
+                          value={row.area}
+                          placeholder="Sector (ej: Primer Piso)"
+                          onChange={(e) =>
+                            updateRow(idx, { area: e.target.value })
+                          }
+                          className="!w-40 !h-8 text-xs"
+                        />
                       ) : null}
                       <div className="w-48">
                         <Combobox

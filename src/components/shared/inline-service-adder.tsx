@@ -20,8 +20,7 @@ export function InlineServiceAdder({
   existingSections = [],
   existingAreas = [],
   defaultSection = "Instalación",
-  defaultArea = "Primer Piso",
-  showEpFields = false,
+  defaultArea = "",
   onCreateCatalogItem,
   onAdd,
   onCancel,
@@ -31,7 +30,6 @@ export function InlineServiceAdder({
   existingAreas?: string[];
   defaultSection?: string;
   defaultArea?: string;
-  showEpFields?: boolean;
   onCreateCatalogItem: (input: {
     name: string;
     defaultSection?: string;
@@ -41,7 +39,6 @@ export function InlineServiceAdder({
   onCancel: () => void;
 }) {
   const [catalogId, setCatalogId] = React.useState<string | null>(null);
-  const [itemCode, setItemCode] = React.useState("");
   const [area, setArea] = React.useState(defaultArea);
   const [section, setSection] = React.useState(defaultSection);
   const [name, setName] = React.useState("");
@@ -91,7 +88,7 @@ export function InlineServiceAdder({
     if (!cat) return;
     setCatalogId(cat.id);
     setName(cat.name);
-    if (cat.defaultSection && !showEpFields) setSection(cat.defaultSection);
+    if (cat.defaultSection) setSection(cat.defaultSection);
     setUnit(cat.unit);
     if (cat.unit === "global") {
       setQty(1);
@@ -118,7 +115,6 @@ export function InlineServiceAdder({
 
   const resetForNext = () => {
     setCatalogId(null);
-    setItemCode("");
     setName("");
     setQty(1);
     setQtyInput("1");
@@ -134,8 +130,8 @@ export function InlineServiceAdder({
     try {
       await onAdd({
         catalogId,
-        itemCode: showEpFields ? itemCode.trim() : "",
-        area: showEpFields ? area.trim() || "General" : "",
+        itemCode: "",
+        area: area.trim(),
         section: section.trim() || "Instalación",
         name: cleanName,
         qty: isGlobal ? 1 : Math.max(0, qty),
@@ -172,7 +168,7 @@ export function InlineServiceAdder({
     >
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-semibold text-[var(--brand)]">
-          {showEpFields ? "Nueva partida (en línea)" : "Nuevo servicio (en línea)"}
+          Nuevo servicio (en línea)
         </span>
         <button
           type="button"
@@ -184,54 +180,8 @@ export function InlineServiceAdder({
         </button>
       </div>
 
-      {showEpFields ? (
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-          <div className="sm:col-span-2">
-            <label className="block text-[11px] text-[var(--muted-foreground)] mb-1">
-              Código
-            </label>
-            <TextInput
-              value={itemCode}
-              placeholder="Ej: 1.9"
-              onChange={(e) => setItemCode(e.target.value)}
-              className="font-mono !h-8 text-xs"
-            />
-          </div>
-          <div className="sm:col-span-5">
-            <label className="block text-[11px] text-[var(--muted-foreground)] mb-1">
-              Bloque / Área
-            </label>
-            <Combobox
-              value={area}
-              displayValue={area}
-              options={areaOptions}
-              placeholder="Primer Piso, Pizzería..."
-              creatable
-              createPrefix="Usar bloque"
-              onSelect={(opt) => setArea(opt.id)}
-              onCreate={(label) => setArea(label)}
-            />
-          </div>
-          <div className="sm:col-span-5">
-            <label className="block text-[11px] text-[var(--muted-foreground)] mb-1">
-              Capítulo / Sección
-            </label>
-            <Combobox
-              value={section}
-              displayValue={section}
-              options={sectionOptions}
-              placeholder="1. Tabiquería..."
-              creatable
-              createPrefix="Usar sección"
-              onSelect={(opt) => setSection(opt.id)}
-              onCreate={(label) => setSection(label)}
-            />
-          </div>
-        </div>
-      ) : null}
-
       <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-        <div className={showEpFields ? "sm:col-span-6" : "sm:col-span-5"}>
+        <div className="sm:col-span-4">
           <label className="block text-[11px] text-[var(--muted-foreground)] mb-1">
             Servicio del catálogo
           </label>
@@ -249,13 +199,13 @@ export function InlineServiceAdder({
           />
         </div>
 
-        <div className={showEpFields ? "sm:col-span-6" : "sm:col-span-4"}>
+        <div className="sm:col-span-4">
           <label className="block text-[11px] text-[var(--muted-foreground)] mb-1">
             Descripción
           </label>
           <TextInput
             value={name}
-            placeholder="Nombre o detalle de la partida"
+            placeholder="Nombre o detalle del servicio"
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter") submit(false);
@@ -263,23 +213,38 @@ export function InlineServiceAdder({
           />
         </div>
 
-        {!showEpFields ? (
-          <div className="sm:col-span-3">
-            <label className="block text-[11px] text-[var(--muted-foreground)] mb-1">
-              Sección
-            </label>
-            <Combobox
-              value={section}
-              displayValue={section}
-              options={sectionOptions}
-              placeholder="Pintura, Instalación..."
-              creatable
-              createPrefix="Usar sección"
-              onSelect={(opt) => setSection(opt.id)}
-              onCreate={(label) => setSection(label)}
-            />
-          </div>
-        ) : null}
+        <div className="sm:col-span-2">
+          <label className="block text-[11px] text-[var(--muted-foreground)] mb-1">
+            Sección
+          </label>
+          <Combobox
+            value={section}
+            displayValue={section}
+            options={sectionOptions}
+            placeholder="Pintura..."
+            creatable
+            createPrefix="Usar sección"
+            onSelect={(opt) => setSection(opt.id)}
+            onCreate={(label) => setSection(label)}
+          />
+        </div>
+
+        <div className="sm:col-span-2">
+          <label className="block text-[11px] text-[var(--muted-foreground)] mb-1">
+            Sector <span className="opacity-70">(opc.)</span>
+          </label>
+          <Combobox
+            value={area}
+            displayValue={area}
+            options={areaOptions}
+            placeholder="Primer Piso..."
+            creatable
+            createPrefix="Usar sector"
+            onSelect={(opt) => setArea(opt.id)}
+            onCreate={(label) => setArea(label)}
+            onClear={() => setArea("")}
+          />
+        </div>
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-12 gap-2 items-end">
@@ -334,13 +299,7 @@ export function InlineServiceAdder({
 
         <div className="sm:col-span-3">
           <label className="block text-[11px] text-[var(--muted-foreground)] mb-1">
-            {isGlobal
-              ? showEpFields
-                ? "Precio fijo"
-                : "Monto total"
-              : showEpFields
-                ? `PU / ${unit}`
-                : `Cobro / ${unit}`}
+            {isGlobal ? "Monto total" : `Cobro / ${unit}`}
           </label>
           <MoneyInput size="sm" value={unitPrice} onChange={setUnitPrice} />
         </div>

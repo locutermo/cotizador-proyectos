@@ -12,7 +12,7 @@ function epSrv(
   id: string,
   area: string,
   section: string,
-  itemCode: string,
+  _itemCode: string,
   name: string,
   qty: number,
   unit: string,
@@ -31,7 +31,7 @@ function epSrv(
   return {
     id,
     catalogId: null,
-    itemCode,
+    itemCode: "",
     area,
     section,
     name,

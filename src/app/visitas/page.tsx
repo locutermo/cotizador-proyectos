@@ -351,11 +351,6 @@ function VisitasWorkspace({
                                 done ? "line-through" : ""
                               }`}
                             >
-                              {srv.itemCode ? (
-                                <span className="font-mono text-xs text-[var(--muted-foreground)] mr-1.5">
-                                  {srv.itemCode}
-                                </span>
-                              ) : null}
                               {srv.name}
                             </span>
                             <StatusDot label={sst.label} color={sst.color} />

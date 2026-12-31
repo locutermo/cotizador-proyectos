@@ -175,7 +175,7 @@ export function EpExecutionPanel({
             const services = sec.services.filter((srv) => {
               if (normalizedSearch) {
                 const hay = normalizeText(
-                  `${srv.itemCode ?? ""} ${srv.name} ${sec.section} ${block.area}`
+                  `${srv.name} ${sec.section} ${block.area}`
                 );
                 if (!hay.includes(normalizedSearch)) return false;
               }
@@ -287,7 +287,6 @@ export function EpExecutionPanel({
       {addingService ? (
         <InlineServiceAdder
           catalog={catalog}
-          showEpFields
           existingAreas={areaNames}
           existingSections={existingSections}
           defaultArea={
@@ -473,7 +472,7 @@ export function EpExecutionPanel({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar código o partida..."
+              placeholder="Buscar partida..."
               className="w-full h-8 pl-7 pr-7 rounded-md border border-[var(--input-border)] bg-[var(--input-bg)] text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)]/70 focus:outline-none focus:border-[var(--brand)]"
             />
             {search ? (
@@ -589,7 +588,6 @@ export function EpExecutionPanel({
                             <InlineServiceEditor
                               key={srv.id}
                               service={srv}
-                              showEpFields
                               existingAreas={areaNames}
                               existingSections={existingSections}
                               onSave={async (patch) => {
@@ -631,25 +629,13 @@ export function EpExecutionPanel({
                             key={srv.id}
                             className="group px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-[var(--surface-hover)]/45 transition-colors"
                           >
-                            {/* Left: Clean Code + Title + Single Quiet Meta Line */}
+                            {/* Left: Clean Title + Single Quiet Meta Line */}
                             <div className="min-w-0 flex-1 space-y-1">
-                              <div className="flex items-baseline gap-2">
-                                {srv.itemCode ? (
-                                  <span className="shrink-0 font-mono text-xs text-[var(--muted-foreground)] tabular-nums w-8">
-                                    {srv.itemCode}
-                                  </span>
-                                ) : null}
-                                <span className="text-[13px] font-medium leading-snug">
-                                  {srv.name}
-                                </span>
+                              <div className="text-[13px] font-medium leading-snug">
+                                {srv.name}
                               </div>
 
-                              <div
-                                className={cn(
-                                  "flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[var(--muted-foreground)] tabular-nums",
-                                  srv.itemCode && "sm:pl-10"
-                                )}
-                              >
+                              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[var(--muted-foreground)] tabular-nums">
                                 <span>
                                   {srv.unit === "global"
                                     ? `Global · ${formatMoney(total)}`
@@ -843,7 +829,6 @@ export function EpExecutionPanel({
                               >
                                 <InlineServiceEditor
                                   service={srv}
-                                  showEpFields
                                   existingAreas={areaNames}
                                   existingSections={existingSections}
                                   onSave={async (patch) => {
@@ -866,16 +851,9 @@ export function EpExecutionPanel({
                           >
                             <td className="py-1.5 px-3 sticky left-0 z-10 bg-[var(--card)] border-r border-[var(--border)]">
                               <div className="flex items-center justify-between gap-2">
-                                <div className="flex items-center gap-1.5 min-w-0">
-                                  {srv.itemCode ? (
-                                    <span className="font-mono text-[11px] text-[var(--muted-foreground)] shrink-0">
-                                      {srv.itemCode}
-                                    </span>
-                                  ) : null}
-                                  <span className="truncate" title={srv.name}>
-                                    {srv.name}
-                                  </span>
-                                </div>
+                                <span className="truncate" title={srv.name}>
+                                  {srv.name}
+                                </span>
                                 <button
                                   type="button"
                                   aria-label="Editar partida"

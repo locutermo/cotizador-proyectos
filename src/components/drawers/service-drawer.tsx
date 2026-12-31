@@ -42,13 +42,10 @@ export function ServiceDrawer() {
 
   const defaultCat = snapshot.catalog[0];
   const lastArea =
-    project?.services[project.services.length - 1]?.area || "Primer Piso";
+    project?.services[project.services.length - 1]?.area || "";
 
-  const [itemCode, setItemCode] = React.useState(
-    () => editingService?.itemCode ?? ""
-  );
   const [area, setArea] = React.useState(
-    () => editingService?.area ?? (isSubcontract ? lastArea : "")
+    () => editingService?.area ?? lastArea
   );
   const [catalogId, setCatalogId] = React.useState<string | null>(
     () =>
@@ -181,8 +178,8 @@ export function ServiceDrawer() {
     if (!project) return;
     const parsed = projectServiceInputSchema.safeParse({
       catalogId,
-      itemCode: isSubcontract ? itemCode : undefined,
-      area: isSubcontract ? area : undefined,
+      itemCode: "",
+      area,
       section,
       name,
       qty: isGlobal ? 1 : qty,
@@ -264,55 +261,35 @@ export function ServiceDrawer() {
         </>
       }
     >
-      {isSubcontract ? (
-        <div className="grid grid-cols-3 gap-3">
-          <div className="col-span-2">
-            <Field id="srv-area" label="Bloque / Área">
-              <Combobox
-                id="srv-area"
-                value={area}
-                displayValue={area}
-                options={areaOptions}
-                placeholder="Primer Piso, Pizzería..."
-                creatable
-                createPrefix="Usar bloque"
-                onSelect={(opt) => setArea(opt.id)}
-                onCreate={(label) => setArea(label)}
-              />
-            </Field>
-          </div>
-          <Field id="srv-code" label="Código" optional>
-            <TextInput
-              id="srv-code"
-              value={itemCode}
-              placeholder="Ej: 1.5"
-              onChange={(e) => setItemCode(e.target.value)}
-              className="font-mono"
-            />
-          </Field>
-        </div>
-      ) : null}
-
-      <Field
-        id="srv-section"
-        label={isSubcontract ? "Capítulo / Sección" : "Sección del presupuesto"}
-      >
-        <Combobox
-          id="srv-section"
-          value={section}
-          displayValue={section}
-          options={sectionOptions}
-          placeholder={
-            isSubcontract
-              ? "1. Tabiquería, 3. Piso, 5. Pintura..."
-              : "Instalación, Pintura, Trabajo de albañilería..."
-          }
-          creatable
-          createPrefix="Usar sección"
-          onSelect={(opt) => setSection(opt.id)}
-          onCreate={(label) => setSection(label)}
-        />
-      </Field>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <Field id="srv-section" label="Sección">
+          <Combobox
+            id="srv-section"
+            value={section}
+            displayValue={section}
+            options={sectionOptions}
+            placeholder="Instalación, Pintura..."
+            creatable
+            createPrefix="Usar sección"
+            onSelect={(opt) => setSection(opt.id)}
+            onCreate={(label) => setSection(label)}
+          />
+        </Field>
+        <Field id="srv-area" label="Sector" optional>
+          <Combobox
+            id="srv-area"
+            value={area}
+            displayValue={area}
+            options={areaOptions}
+            placeholder="Primer Piso, Pizzería..."
+            creatable
+            createPrefix="Usar sector"
+            onSelect={(opt) => setArea(opt.id)}
+            onCreate={(label) => setArea(label)}
+            onClear={() => setArea("")}
+          />
+        </Field>
+      </div>
 
       <Field id="srv-catalog" label="Servicio del catálogo" error={errors.name}>
         <Combobox

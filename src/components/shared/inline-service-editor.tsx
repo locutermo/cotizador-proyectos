@@ -19,19 +19,16 @@ export function InlineServiceEditor({
   service,
   existingSections = [],
   existingAreas = [],
-  showEpFields = false,
   onSave,
   onCancel,
 }: {
   service: ProjectService;
   existingSections?: string[];
   existingAreas?: string[];
-  showEpFields?: boolean;
   onSave: (patch: Partial<ProjectServiceInput>) => Promise<void> | void;
   onCancel: () => void;
 }) {
-  const [itemCode, setItemCode] = React.useState(service.itemCode ?? "");
-  const [area, setArea] = React.useState(service.area ?? "Primer Piso");
+  const [area, setArea] = React.useState(service.area ?? "");
   const [section, setSection] = React.useState(service.section ?? "Instalación");
   const [name, setName] = React.useState(service.name);
   const [unit, setUnit] = React.useState(service.unit);
@@ -72,7 +69,8 @@ export function InlineServiceEditor({
     setSaving(true);
     try {
       await onSave({
-        ...(showEpFields ? { itemCode: itemCode.trim(), area: area.trim() } : {}),
+        itemCode: "",
+        area: area.trim(),
         section: section.trim() || "Instalación",
         name: cleanName,
         unit,
@@ -96,100 +94,57 @@ export function InlineServiceEditor({
         }
       }}
     >
-      {/* Row 1: Description (+ Code/Area for EP) & Section */}
+      {/* Row 1: Unified Description + Sector + Section */}
       <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-        {showEpFields ? (
-          <>
-            <div className="sm:col-span-2">
-              <label className="block text-[11px] text-[var(--muted-foreground)] mb-1">
-                Código
-              </label>
-              <TextInput
-                value={itemCode}
-                placeholder="1.5"
-                onChange={(e) => setItemCode(e.target.value)}
-                className="font-mono !h-8 text-xs"
-              />
-            </div>
-            <div className="sm:col-span-4">
-              <label className="block text-[11px] text-[var(--muted-foreground)] mb-1">
-                Bloque / Área
-              </label>
-              <Combobox
-                value={area}
-                displayValue={area}
-                options={areaOptions}
-                placeholder="Primer Piso..."
-                creatable
-                createPrefix="Usar bloque"
-                onSelect={(opt) => setArea(opt.id)}
-                onCreate={(label) => setArea(label)}
-              />
-            </div>
-            <div className="sm:col-span-6">
-              <label className="block text-[11px] text-[var(--muted-foreground)] mb-1">
-                Capítulo / Sección
-              </label>
-              <Combobox
-                value={section}
-                displayValue={section}
-                options={sectionOptions}
-                placeholder="1. Tabiquería..."
-                creatable
-                createPrefix="Usar sección"
-                onSelect={(opt) => setSection(opt.id)}
-                onCreate={(label) => setSection(label)}
-              />
-            </div>
-            <div className="sm:col-span-12">
-              <label className="block text-[11px] text-[var(--muted-foreground)] mb-1">
-                Descripción
-              </label>
-              <TextInput
-                autoFocus
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") handleSave();
-                }}
-              />
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="sm:col-span-8">
-              <label className="block text-[11px] text-[var(--muted-foreground)] mb-1">
-                Descripción
-              </label>
-              <TextInput
-                autoFocus
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") handleSave();
-                }}
-              />
-            </div>
-            <div className="sm:col-span-4">
-              <label className="block text-[11px] text-[var(--muted-foreground)] mb-1">
-                Sección
-              </label>
-              <Combobox
-                value={section}
-                displayValue={section}
-                options={sectionOptions}
-                placeholder="Pintura, Instalación..."
-                creatable
-                createPrefix="Usar sección"
-                onSelect={(opt) => setSection(opt.id)}
-                onCreate={(label) => setSection(label)}
-              />
-            </div>
-          </>
-        )}
+        <div className="sm:col-span-6">
+          <label className="block text-[11px] text-[var(--muted-foreground)] mb-1">
+            Descripción
+          </label>
+          <TextInput
+            autoFocus
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") handleSave();
+            }}
+          />
+        </div>
+
+        <div className="sm:col-span-3">
+          <label className="block text-[11px] text-[var(--muted-foreground)] mb-1">
+            Sección
+          </label>
+          <Combobox
+            value={section}
+            displayValue={section}
+            options={sectionOptions}
+            placeholder="Pintura, Instalación..."
+            creatable
+            createPrefix="Usar sección"
+            onSelect={(opt) => setSection(opt.id)}
+            onCreate={(label) => setSection(label)}
+          />
+        </div>
+
+        <div className="sm:col-span-3">
+          <label className="block text-[11px] text-[var(--muted-foreground)] mb-1">
+            Sector <span className="opacity-70">(opc.)</span>
+          </label>
+          <Combobox
+            value={area}
+            displayValue={area}
+            options={areaOptions}
+            placeholder="Primer Piso..."
+            creatable
+            createPrefix="Usar sector"
+            onSelect={(opt) => setArea(opt.id)}
+            onCreate={(label) => setArea(label)}
+            onClear={() => setArea("")}
+          />
+        </div>
       </div>
 
-      {/* Row 2: Unit, Qty, Unit Price, Worker Cost */}
+      {/* Row 2: Unit, Qty, Price, Worker Cost */}
       <div className="grid grid-cols-2 sm:grid-cols-12 gap-2 items-end">
         <div className="sm:col-span-3">
           <label className="block text-[11px] text-[var(--muted-foreground)] mb-1">
@@ -249,19 +204,9 @@ export function InlineServiceEditor({
 
         <div className="sm:col-span-3">
           <label className="block text-[11px] text-[var(--muted-foreground)] mb-1">
-            {isGlobal
-              ? showEpFields
-                ? "Precio fijo"
-                : "Monto total"
-              : showEpFields
-                ? `PU / ${unit}`
-                : `Cobro / ${unit}`}
+            {isGlobal ? "Monto total" : `Cobro / ${unit}`}
           </label>
-          <MoneyInput
-            size="sm"
-            value={unitPrice}
-            onChange={setUnitPrice}
-          />
+          <MoneyInput size="sm" value={unitPrice} onChange={setUnitPrice} />
         </div>
 
         <div className="sm:col-span-4">

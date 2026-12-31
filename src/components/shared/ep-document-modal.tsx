@@ -231,10 +231,7 @@ export function EpDocumentModal({
                 <table className="w-full border-collapse border border-[#1e293b] text-[10.5px]">
                   <thead>
                     <tr className="bg-[#f8fafc] text-[#0f172a]">
-                      <th className="border border-[#475569] py-1 px-1.5 text-center font-bold w-11">
-                        Código
-                      </th>
-                      <th className="border border-[#475569] py-1 px-2 text-left font-bold min-w-[210px]">
+                      <th className="border border-[#475569] py-1 px-2 text-left font-bold min-w-[230px]">
                         Descripción
                       </th>
                       <th className="border border-[#475569] py-1 px-1.5 text-center font-bold w-16">
@@ -260,7 +257,7 @@ export function EpDocumentModal({
                     </tr>
                     <tr>
                       <th
-                        colSpan={6}
+                        colSpan={5}
                         className="border border-[#475569] py-1 px-2 text-center font-bold uppercase tracking-wide bg-[#1e293b] text-white"
                       >
                         {block.area}
@@ -281,14 +278,11 @@ export function EpDocumentModal({
                       return (
                         <React.Fragment key={`${block.area}-${sec.section}`}>
                           <tr className="bg-[#f1f5f9]">
-                            <td className="border border-[#64748b] py-1 px-1.5 text-center font-bold">
-                              {heading.num}
-                            </td>
                             <td
                               colSpan={5}
-                              className="border border-[#64748b] py-1 px-2 text-center font-bold uppercase tracking-wide text-[#0f172a]"
+                              className="border border-[#64748b] py-1 px-2 text-left font-bold uppercase tracking-wide text-[#0f172a]"
                             >
-                              {heading.title}
+                              {heading.num ? `${heading.num}. ${heading.title}` : heading.title}
                             </td>
                             {eps.map((ep) => (
                               <td
@@ -301,9 +295,6 @@ export function EpDocumentModal({
                             const total = serviceSubtotal(srv);
                             return (
                               <tr key={srv.id}>
-                                <td className="border border-[#64748b] py-0.5 px-1.5 text-center tabular-nums">
-                                  {srv.itemCode ?? ""}
-                                </td>
                                 <td className="border border-[#64748b] py-0.5 px-2 uppercase">
                                   {srv.name}
                                 </td>
@@ -345,7 +336,7 @@ export function EpDocumentModal({
                   <tfoot>
                     <tr className="bg-[#f8fafc] font-bold">
                       <td
-                        colSpan={5}
+                        colSpan={4}
                         className="border border-[#1e293b] py-1 px-2 text-left"
                       >
                         Total Neto
