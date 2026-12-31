@@ -168,9 +168,9 @@ export default function ConfiguracionPage() {
 
   const handleResetDemo = async () => {
     const ok = await confirm({
-      title: "Restaurar datos de prueba",
+      title: "Restaurar datos iniciales",
       description:
-        "Se reemplazarán los cambios actuales por los registros iniciales de demostración. ¿Deseas continuar?",
+        "Se reemplazarán los cambios actuales por los registros base cargados inicialmente. ¿Deseas continuar?",
       confirmLabel: "Restaurar datos",
       variant: "danger",
     });
@@ -352,19 +352,19 @@ export default function ConfiguracionPage() {
         )}
       </Panel>
 
-      {/* Restaurar datos de prueba */}
+      {/* Restaurar datos iniciales */}
       {dataSource === "mock" ? (
         <Panel className="p-4 flex flex-wrap items-center justify-between gap-4">
           <div className="min-w-0">
-            <div className="text-[13px] font-semibold">Datos de prueba</div>
+            <div className="text-[13px] font-semibold">Datos iniciales</div>
             <div className="text-xs text-[var(--muted-foreground)] mt-0.5">
-              Restablece los clientes, proyectos, gastos y cobros iniciales de
-              demostración para comenzar desde cero.
+              Restablece los proyectos y presupuestos cargados inicialmente para
+              comenzar desde cero.
             </div>
           </div>
           <Button variant="outline" size="sm" onClick={handleResetDemo}>
             <ArrowCounterClockwise size={14} />
-            Restaurar datos de prueba
+            Restaurar datos iniciales
           </Button>
         </Panel>
       ) : null}

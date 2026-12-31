@@ -278,14 +278,17 @@ function VisitasWorkspace({
             <div className="p-4 border-b border-[var(--border)]">
               <div className="text-[13px] font-semibold">{project.title}</div>
               <div className="mt-1.5 flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-[var(--muted-foreground)]">
-                <span className="inline-flex items-center gap-1.5">
-                  <MapPin size={14} />
-                  {project.address}, {project.commune}
-                </span>
+                {project.address || project.commune ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <MapPin size={14} />
+                    {[project.address, project.commune].filter(Boolean).join(", ")}
+                  </span>
+                ) : null}
                 {client && (
                   <span className="inline-flex items-center gap-1.5">
                     <Phone size={14} />
-                    {client.fullName} · {client.phone}
+                    {client.fullName}
+                    {client.phone ? ` · ${client.phone}` : ""}
                   </span>
                 )}
               </div>

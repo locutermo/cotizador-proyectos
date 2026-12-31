@@ -432,10 +432,12 @@ export default function ProyectoDetailPage() {
                 </Link>
               )
             ) : null}
-            <span className="inline-flex items-center gap-1.5">
-              <MapPin size={14} />
-              {project.address}, {project.commune}
-            </span>
+            {project.address || project.commune ? (
+              <span className="inline-flex items-center gap-1.5">
+                <MapPin size={14} />
+                {[project.address, project.commune].filter(Boolean).join(", ")}
+              </span>
+            ) : null}
             <span className="inline-flex items-center gap-1.5">
               <CalendarBlank size={14} />
               {formatShortDate(project.startDate)} –{" "}

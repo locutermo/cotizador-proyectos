@@ -62,7 +62,8 @@ export function ProjectsTable({
             ) : null}
           </div>
           <div className="text-xs text-[var(--muted-foreground)] mt-0.5">
-            {clientName} · {project.commune}
+            {clientName}
+            {project.commune ? ` · ${project.commune}` : ""}
           </div>
         </>
       ),
@@ -143,7 +144,8 @@ export function ProjectsTable({
                   ) : null}
                 </div>
                 <div className="text-xs text-[var(--muted-foreground)] truncate mt-0.5">
-                  {clientName} · {project.commune}
+                  {clientName}
+                  {project.commune ? ` · ${project.commune}` : ""}
                 </div>
               </div>
               <StatusDot label={statusMeta.label} color={statusMeta.color} />

@@ -136,20 +136,24 @@ export default function ClienteDetailPage() {
             {client.rut ? (
               <span className="tabular-nums">RUT {client.rut}</span>
             ) : null}
-            <span className="inline-flex items-center gap-1.5">
-              <Phone size={14} />
-              {client.phone}
-            </span>
+            {client.phone ? (
+              <span className="inline-flex items-center gap-1.5">
+                <Phone size={14} />
+                {client.phone}
+              </span>
+            ) : null}
             {client.email ? (
               <span className="inline-flex items-center gap-1.5">
                 <EnvelopeSimple size={14} />
                 {client.email}
               </span>
             ) : null}
-            <span className="inline-flex items-center gap-1.5">
-              <MapPin size={14} />
-              {client.address}, {client.commune}
-            </span>
+            {client.address || client.commune ? (
+              <span className="inline-flex items-center gap-1.5">
+                <MapPin size={14} />
+                {[client.address, client.commune].filter(Boolean).join(", ")}
+              </span>
+            ) : null}
           </>
         }
       />

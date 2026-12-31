@@ -146,7 +146,7 @@ export default function HomePage() {
             fin.unassignedServicesCount === 1
               ? "servicio sin visita asignada"
               : "servicios sin visita asignada"
-          } · ${p.commune}`,
+          }${p.commune ? ` · ${p.commune}` : ""}`,
           actionLabel: "Planificar",
           onAction: () => router.push(`/visitas?proyecto=${p.id}`),
         });

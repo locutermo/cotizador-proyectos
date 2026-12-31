@@ -50,6 +50,7 @@ export default function ProyectosPage() {
             onChange={setFilter}
             options={[
               { value: "todos", label: "Todos", count: countBy("todos") },
+              { value: "cotizado", label: "Cotizados", count: countBy("cotizado") },
               { value: "en_curso", label: "En curso", count: countBy("en_curso") },
               {
                 value: "terminado",

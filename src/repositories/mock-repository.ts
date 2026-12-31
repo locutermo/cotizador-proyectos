@@ -26,7 +26,7 @@ import type {
 import type { AppRepository } from "./interfaces";
 import { createInitialSeed } from "./mock-seed";
 
-const STORAGE_KEY = "luis_carrasco_projects_v3";
+const STORAGE_KEY = "luis_carrasco_projects_v4";
 
 function readStore(): AppSnapshot {
   if (typeof window === "undefined") {

@@ -79,12 +79,14 @@ export default function ClientesPage() {
       header: "Teléfono",
       hideBelow: "lg",
       cellClassName: "tabular-nums",
-      cell: ({ client }) => client.phone,
+      cell: ({ client }) =>
+        client.phone || <span className="text-[var(--muted-foreground)]">—</span>,
     },
     {
       id: "commune",
       header: "Comuna",
-      cell: ({ client }) => client.commune,
+      cell: ({ client }) =>
+        client.commune || <span className="text-[var(--muted-foreground)]">—</span>,
     },
     {
       id: "projects",
@@ -191,7 +193,8 @@ export default function ClientesPage() {
                     {client.fullName}
                   </div>
                   <div className="text-xs text-[var(--muted-foreground)] truncate mt-0.5">
-                    {CLIENT_TYPE_LABELS[client.kind]} · {client.commune}
+                    {CLIENT_TYPE_LABELS[client.kind]}
+                    {client.commune ? ` · ${client.commune}` : ""}
                   </div>
                 </div>
                 <span className="text-xs text-[var(--muted-foreground)] shrink-0 tabular-nums">
@@ -201,7 +204,7 @@ export default function ClientesPage() {
               </div>
               <div className="flex items-center justify-between text-xs pt-0.5 gap-2">
                 <span className="tabular-nums text-[var(--muted-foreground)] truncate">
-                  {client.phone}
+                  {client.phone || "Sin teléfono"}
                 </span>
                 <div className="flex items-center gap-2 shrink-0">
                   <div className="tabular-nums flex items-center gap-2">
