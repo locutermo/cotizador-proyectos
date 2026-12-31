@@ -13,6 +13,7 @@ import {
   Trash,
   X,
 } from "@/components/icons";
+import { InlineServiceEditor } from "@/components/shared/inline-service-editor";
 import { Button } from "@/components/ui/button";
 import { EmptyState, Panel, PanelHeader, SegmentedControl } from "@/components/ui/primitives";
 import { ProgressBar } from "@/components/ui/progress-bar";
@@ -28,6 +29,7 @@ import {
 } from "@/domain/finance";
 import type { Payment, Project, ProjectEp, ProjectService } from "@/domain/types";
 import { cn, normalizeText } from "@/lib/utils";
+import type { ProjectServiceInput } from "@/lib/validation";
 
 function epUnitDisplay(unit: string): string {
   if (unit === "m²") return "M2";
@@ -175,7 +177,10 @@ export interface EpExecutionPanelProps {
     amount: number
   ) => Promise<void>;
   onAddService: () => void;
-  onEditService: (service: ProjectService) => void;
+  onInlineUpdateService: (
+    serviceId: string,
+    patch: Partial<ProjectServiceInput>
+  ) => Promise<void> | void;
   onDeleteService: (service: ProjectService) => void;
   onCollectEp: (ep: ProjectEp, amount: number) => void;
   onOpenPdf: () => void;
@@ -189,7 +194,7 @@ export function EpExecutionPanel({
   onDeleteEp,
   onUpdateAllocation,
   onAddService,
-  onEditService,
+  onInlineUpdateService,
   onDeleteService,
   onCollectEp,
   onOpenPdf,
@@ -198,6 +203,9 @@ export function EpExecutionPanel({
   const [viewMode, setViewMode] = React.useState<"por_ep" | "matriz">("por_ep");
   const [selectedEpId, setSelectedEpId] = React.useState<string>(
     () => eps[eps.length - 1]?.id ?? ""
+  );
+  const [editingServiceId, setEditingServiceId] = React.useState<string | null>(
+    null
   );
   const [areaFilter, setAreaFilter] = React.useState<string>("all");
   const [itemFilter, setItemFilter] = React.useState<"all" | "active_ep" | "pending">("all");
@@ -212,6 +220,13 @@ export function EpExecutionPanel({
   );
 
   const areaNames = React.useMemo(() => allBlocks.map((b) => b.area), [allBlocks]);
+  const existingSections = React.useMemo(
+    () =>
+      Array.from(
+        new Set(project.services.map((s) => s.section).filter(Boolean) as string[])
+      ),
+    [project.services]
+  );
   const activeEp = eps.find((e) => e.id === selectedEpId) ?? eps[eps.length - 1];
   const activeEpTotal = activeEp ? summary.epTotals[activeEp.id] ?? 0 : 0;
   const activeEpPaid = activeEp ? isEpCollected(activeEp, payments) : false;
@@ -649,6 +664,22 @@ export function EpExecutionPanel({
 
                     <div className="divide-y divide-[var(--border)]">
                       {sec.services.map((srv) => {
+                        if (editingServiceId === srv.id) {
+                          return (
+                            <InlineServiceEditor
+                              key={srv.id}
+                              service={srv}
+                              showEpFields
+                              existingAreas={areaNames}
+                              existingSections={existingSections}
+                              onSave={async (patch) => {
+                                await onInlineUpdateService(srv.id, patch);
+                                setEditingServiceId(null);
+                              }}
+                              onCancel={() => setEditingServiceId(null)}
+                            />
+                          );
+                        }
                         const total = serviceSubtotal(srv);
                         const activeVal = Math.max(
                           0,
@@ -780,8 +811,8 @@ export function EpExecutionPanel({
                                 <button
                                   type="button"
                                   aria-label="Editar partida"
-                                  title="Editar partida"
-                                  onClick={() => onEditService(srv)}
+                                  title="Editar en línea"
+                                  onClick={() => setEditingServiceId(srv.id)}
                                   className="w-8 h-8 rounded-md inline-flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-hover)] cursor-pointer"
                                 >
                                   <PencilSimple size={14} />
@@ -852,6 +883,25 @@ export function EpExecutionPanel({
                         </td>
                       </tr>
                       {sec.services.map((srv) => {
+                        if (editingServiceId === srv.id) {
+                          return (
+                            <tr key={srv.id}>
+                              <td colSpan={5 + eps.length + 1} className="p-0">
+                                <InlineServiceEditor
+                                  service={srv}
+                                  showEpFields
+                                  existingAreas={areaNames}
+                                  existingSections={existingSections}
+                                  onSave={async (patch) => {
+                                    await onInlineUpdateService(srv.id, patch);
+                                    setEditingServiceId(null);
+                                  }}
+                                  onCancel={() => setEditingServiceId(null)}
+                                />
+                              </td>
+                            </tr>
+                          );
+                        }
                         const total = serviceSubtotal(srv);
                         const executed = serviceEpExecuted(srv, validEpIds);
                         const remaining = Math.max(0, total - executed);
@@ -875,7 +925,8 @@ export function EpExecutionPanel({
                                 <button
                                   type="button"
                                   aria-label="Editar partida"
-                                  onClick={() => onEditService(srv)}
+                                  title="Editar en línea"
+                                  onClick={() => setEditingServiceId(srv.id)}
                                   className="shrink-0 w-6 h-6 rounded inline-flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-hover)] cursor-pointer"
                                 >
                                   <PencilSimple size={12} />

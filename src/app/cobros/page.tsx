@@ -30,7 +30,14 @@ interface ProjectBalanceRow {
 
 export default function CobrosPage() {
   const router = useRouter();
-  const { snapshot, openDrawer, deletePayment, confirm, showToast } = useApp();
+  const {
+    snapshot,
+    openDrawer,
+    updatePayment,
+    deletePayment,
+    confirm,
+    showToast,
+  } = useApp();
 
   const projectRows = React.useMemo<ProjectBalanceRow[]>(() => {
     const clientMap = new Map(snapshot.clients.map((c) => [c.id, c.fullName]));
@@ -266,7 +273,10 @@ export default function CobrosPage() {
           projects={snapshot.projects}
           showProject
           emptyText="Sin pagos registrados"
-          onEdit={(pay) => openDrawer("payment", { editId: pay.id })}
+          onInlineUpdate={async (id, input) => {
+            await updatePayment(id, input);
+            showToast("Cobro actualizado");
+          }}
           onDelete={handleDeletePayment}
         />
       </Panel>

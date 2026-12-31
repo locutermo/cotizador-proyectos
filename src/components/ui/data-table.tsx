@@ -26,6 +26,9 @@ export interface DataTableProps<T> {
   renderMobileCard: (row: T) => React.ReactNode;
   /** Breakpoint where the tabular layout replaces mobile cards (defaults to `md`) */
   tableBreakpoint?: "sm" | "md" | "lg";
+  /** Optional inline row editor rendered in place of the row on both mobile and desktop */
+  isRowEditing?: (row: T) => boolean;
+  renderEditingRow?: (row: T) => React.ReactNode;
   mobileFooter?: React.ReactNode;
   emptyText?: string;
   emptyAction?: React.ReactNode;
@@ -47,6 +50,8 @@ export function DataTable<T>({
   onRowClick,
   renderMobileCard,
   tableBreakpoint = "md",
+  isRowEditing,
+  renderEditingRow,
   mobileFooter,
   emptyText = "Sin registros",
   emptyAction,
@@ -76,6 +81,9 @@ export function DataTable<T>({
       <div className={cn(mobileWrapClass, "divide-y divide-[var(--border)]")}>
         {data.map((row) => {
           const key = keyExtractor(row);
+          if (isRowEditing?.(row) && renderEditingRow) {
+            return <div key={key}>{renderEditingRow(row)}</div>;
+          }
           if (onRowClick) {
             return (
               <div
@@ -117,7 +125,7 @@ export function DataTable<T>({
                 <th
                   key={col.id}
                   className={cn(
-                    compact ? "py-2 px-3.5" : "py-2.5 px-3.5",
+                    compact ? "py-2 px-3" : "py-2.5 px-3",
                     col.align === "right" ? "text-right" : "text-left",
                     "whitespace-nowrap",
                     col.widthClass,
@@ -131,31 +139,43 @@ export function DataTable<T>({
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--border)]">
-            {data.map((row) => (
-              <tr
-                key={keyExtractor(row)}
-                onClick={onRowClick ? () => onRowClick(row) : undefined}
-                className={cn(
-                  "text-[13px]",
-                  onRowClick &&
-                    "cursor-pointer hover:bg-[var(--surface-hover)] transition-colors"
-                )}
-              >
-                {columns.map((col) => (
-                  <td
-                    key={col.id}
-                    className={cn(
-                      compact ? "py-2 px-3.5" : "py-2.5 px-3.5",
-                      col.align === "right" ? "text-right" : "text-left",
-                      hideBelowClass(col.hideBelow),
-                      col.cellClassName
-                    )}
-                  >
-                    {col.cell(row)}
-                  </td>
-                ))}
-              </tr>
-            ))}
+            {data.map((row) => {
+              const key = keyExtractor(row);
+              if (isRowEditing?.(row) && renderEditingRow) {
+                return (
+                  <tr key={key}>
+                    <td colSpan={columns.length} className="p-0">
+                      {renderEditingRow(row)}
+                    </td>
+                  </tr>
+                );
+              }
+              return (
+                <tr
+                  key={key}
+                  onClick={onRowClick ? () => onRowClick(row) : undefined}
+                  className={cn(
+                    "text-[13px]",
+                    onRowClick &&
+                      "cursor-pointer hover:bg-[var(--surface-hover)] transition-colors"
+                  )}
+                >
+                  {columns.map((col) => (
+                    <td
+                      key={col.id}
+                      className={cn(
+                        compact ? "py-2 px-3" : "py-2.5 px-3",
+                        col.align === "right" ? "text-right" : "text-left",
+                        hideBelowClass(col.hideBelow),
+                        col.cellClassName
+                      )}
+                    >
+                      {col.cell(row)}
+                    </td>
+                  ))}
+                </tr>
+              );
+            })}
           </tbody>
           {hasFooter && (
             <tfoot>
@@ -164,7 +184,7 @@ export function DataTable<T>({
                   <td
                     key={col.id}
                     className={cn(
-                      "py-2.5 px-3.5",
+                      "py-2.5 px-3",
                       col.align === "right" ? "text-right" : "text-left",
                       hideBelowClass(col.hideBelow)
                     )}

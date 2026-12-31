@@ -3,7 +3,13 @@
 import * as React from "react";
 import { PencilSimple, Trash } from "@/components/icons";
 import { SERVICE_STATUS_META } from "@/components/shared/domain-meta";
+import { InlineServiceEditor } from "@/components/shared/inline-service-editor";
 import { DataTable, type DataTableColumn } from "@/components/ui/data-table";
+import {
+  InlineMoneyCell,
+  InlineNumberCell,
+  InlineTextCell,
+} from "@/components/ui/inline-edit";
 import { StatusDot } from "@/components/ui/primitives";
 import {
   formatMoney,
@@ -16,12 +22,14 @@ import type {
   ServiceCatalogItem,
   ServiceStatus,
 } from "@/domain/types";
+import type { ProjectServiceInput } from "@/lib/validation";
 
 export function ProjectServicesList({
   services,
   catalog = [],
   mode = "detailed",
   onCycleStatus,
+  onInlineUpdate,
   onEdit,
   onDelete,
 }: {
@@ -29,9 +37,15 @@ export function ProjectServicesList({
   catalog?: ServiceCatalogItem[];
   mode?: "compact" | "detailed";
   onCycleStatus?: (serviceId: string, current: ServiceStatus) => void;
+  onInlineUpdate?: (
+    serviceId: string,
+    patch: Partial<ProjectServiceInput>
+  ) => Promise<void> | void;
   onEdit?: (service: ProjectService) => void;
   onDelete?: (service: ProjectService) => void;
 }) {
+  const [editingId, setEditingId] = React.useState<string | null>(null);
+
   const catalogMap = React.useMemo(
     () => new Map(catalog.map((c) => [c.id, c])),
     [catalog]
@@ -41,6 +55,10 @@ export function ProjectServicesList({
     () => groupServicesBySection(services),
     [services]
   );
+  const existingSectionNames = React.useMemo(
+    () => sections.map((s) => s.section),
+    [sections]
+  );
   const showSectionGroups = mode === "detailed" && sections.length > 1;
 
   const totalCharged = React.useMemo(
@@ -48,7 +66,32 @@ export function ProjectServicesList({
     [services]
   );
 
-  const hasActions = mode === "detailed" && Boolean(onEdit || onDelete);
+  const canInline = mode === "detailed" && Boolean(onInlineUpdate);
+  const hasActions =
+    mode === "detailed" && Boolean(onInlineUpdate || onEdit || onDelete);
+
+  const handleEditTrigger = (srv: ProjectService) => {
+    if (onInlineUpdate) {
+      setEditingId((curr) => (curr === srv.id ? null : srv.id));
+    } else if (onEdit) {
+      onEdit(srv);
+    }
+  };
+
+  const renderEditingRow = (srv: ProjectService) => {
+    if (!onInlineUpdate) return null;
+    return (
+      <InlineServiceEditor
+        service={srv}
+        existingSections={existingSectionNames}
+        onSave={async (patch) => {
+          await onInlineUpdate(srv.id, patch);
+          setEditingId(null);
+        }}
+        onCancel={() => setEditingId(null)}
+      />
+    );
+  };
 
   const buildColumns = (
     footerLabel?: string,
@@ -58,14 +101,22 @@ export function ProjectServicesList({
       id: "service",
       header: "Servicio",
       cell: (srv) => (
-        <>
-          <div>{srv.name}</div>
+        <div className="min-w-[150px]">
+          {canInline && onInlineUpdate ? (
+            <InlineTextCell
+              value={srv.name}
+              ariaLabel={`Descripción de ${srv.name}`}
+              onCommit={(name) => onInlineUpdate(srv.id, { name })}
+            />
+          ) : (
+            <div>{srv.name}</div>
+          )}
           {mode === "detailed" && srv.note ? (
             <div className="text-xs text-[var(--muted-foreground)] mt-0.5">
               {srv.note}
             </div>
           ) : null}
-        </>
+        </div>
       ),
       footer: footerLabel ? (
         <span className="font-medium">{footerLabel}</span>
@@ -77,8 +128,20 @@ export function ProjectServicesList({
       align: "right",
       cellClassName:
         "tabular-nums text-[var(--muted-foreground)] whitespace-nowrap",
-      cell: (srv) =>
-        srv.unit === "global" ? "Global" : `${formatQty(srv.qty)} ${srv.unit}`,
+      cell: (srv) => {
+        if (srv.unit === "global") return "Global";
+        if (canInline && onInlineUpdate) {
+          return (
+            <InlineNumberCell
+              value={srv.qty}
+              unit={srv.unit}
+              ariaLabel={`Cantidad de ${srv.name}`}
+              onCommit={(qty) => onInlineUpdate(srv.id, { qty })}
+            />
+          );
+        }
+        return `${formatQty(srv.qty)} ${srv.unit}`;
+      },
     },
     ...(mode === "detailed"
       ? ([
@@ -86,7 +149,7 @@ export function ProjectServicesList({
             id: "unitPrice",
             header: "Cobro unit.",
             align: "right",
-            cellClassName: "tabular-nums",
+            cellClassName: "tabular-nums whitespace-nowrap",
             cell: (srv: ProjectService) => {
               if (srv.unit === "global") {
                 return <span className="text-[var(--muted-foreground)]">—</span>;
@@ -101,17 +164,28 @@ export function ProjectServicesList({
               );
               return (
                 <>
-                  <div
-                    className={
-                      diffRef
-                        ? "font-medium"
-                        : "text-[var(--muted-foreground)]"
-                    }
-                  >
-                    {formatMoney(srv.unitPrice)}
-                  </div>
+                  {canInline && onInlineUpdate ? (
+                    <InlineMoneyCell
+                      value={srv.unitPrice}
+                      bold={diffRef}
+                      ariaLabel={`Cobro unitario de ${srv.name}`}
+                      onCommit={(unitPrice) =>
+                        onInlineUpdate(srv.id, { unitPrice })
+                      }
+                    />
+                  ) : (
+                    <div
+                      className={
+                        diffRef
+                          ? "font-medium"
+                          : "text-[var(--muted-foreground)]"
+                      }
+                    >
+                      {formatMoney(srv.unitPrice)}
+                    </div>
+                  )}
                   {diffRef && cat ? (
-                    <div className="text-xs text-[var(--muted-foreground)]">
+                    <div className="text-[11px] text-[var(--muted-foreground)] pr-1.5">
                       Ref. {formatMoney(cat.referencePrice)}
                     </div>
                   ) : null}
@@ -123,16 +197,29 @@ export function ProjectServicesList({
             id: "workerUnitCost",
             header: "Maestro unit.",
             align: "right",
-            hideBelow: "lg",
-            cellClassName: "tabular-nums text-[var(--muted-foreground)]",
+            hideBelow: "xl",
+            cellClassName: "tabular-nums text-[var(--muted-foreground)] whitespace-nowrap",
             cell: (srv: ProjectService) =>
-              srv.workerUnitCost > 0 ? formatMoney(srv.workerUnitCost) : "—",
+              canInline && onInlineUpdate ? (
+                <InlineMoneyCell
+                  value={srv.workerUnitCost}
+                  ariaLabel={`Pago maestro de ${srv.name}`}
+                  onCommit={(workerUnitCost) =>
+                    onInlineUpdate(srv.id, { workerUnitCost })
+                  }
+                />
+              ) : srv.workerUnitCost > 0 ? (
+                formatMoney(srv.workerUnitCost)
+              ) : (
+                "—"
+              ),
           },
         ] as DataTableColumn<ProjectService>[])
       : []),
     {
       id: "status",
       header: "Estado",
+      cellClassName: "whitespace-nowrap",
       cell: (srv) => {
         const meta = SERVICE_STATUS_META[srv.status];
         if (!onCycleStatus) {
@@ -154,8 +241,21 @@ export function ProjectServicesList({
       id: "subtotal",
       header: mode === "compact" ? "Monto" : "Subtotal",
       align: "right",
-      cellClassName: "tabular-nums",
-      cell: (srv) => formatMoney(serviceSubtotal(srv)),
+      cellClassName: "tabular-nums whitespace-nowrap",
+      cell: (srv) => {
+        if (canInline && onInlineUpdate && srv.unit === "global") {
+          return (
+            <InlineMoneyCell
+              value={srv.unitPrice}
+              bold
+              mutedWhenZero={false}
+              ariaLabel={`Monto global de ${srv.name}`}
+              onCommit={(unitPrice) => onInlineUpdate(srv.id, { unitPrice })}
+            />
+          );
+        }
+        return formatMoney(serviceSubtotal(srv));
+      },
       footer:
         footerTotal !== undefined ? (
           <span className="tabular-nums font-semibold">
@@ -169,15 +269,15 @@ export function ProjectServicesList({
             id: "actions",
             header: "",
             align: "right",
-            widthClass: "w-20",
+            widthClass: "w-[74px]",
             cell: (srv: ProjectService) => (
               <div className="inline-flex items-center justify-end gap-0.5">
-                {onEdit ? (
+                {onInlineUpdate || onEdit ? (
                   <button
                     type="button"
                     aria-label="Editar servicio"
-                    title="Editar servicio"
-                    onClick={() => onEdit(srv)}
+                    title="Editar en línea"
+                    onClick={() => handleEditTrigger(srv)}
                     className="w-8 h-8 rounded-md inline-flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-hover)] cursor-pointer"
                   >
                     <PencilSimple size={14} />
@@ -264,11 +364,11 @@ export function ProjectServicesList({
 
           {hasActions ? (
             <div className="inline-flex items-center gap-0.5 -mr-1.5 shrink-0">
-              {onEdit ? (
+              {onInlineUpdate || onEdit ? (
                 <button
                   type="button"
                   aria-label="Editar servicio"
-                  onClick={() => onEdit(srv)}
+                  onClick={() => handleEditTrigger(srv)}
                   className="w-8 h-8 rounded-md inline-flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-hover)] cursor-pointer"
                 >
                   <PencilSimple size={14} />
@@ -311,6 +411,8 @@ export function ProjectServicesList({
               data={sec.services}
               columns={buildColumns()}
               keyExtractor={(s) => s.id}
+              isRowEditing={(s) => s.id === editingId}
+              renderEditingRow={renderEditingRow}
               renderMobileCard={renderMobileCard}
             />
           </div>
@@ -334,6 +436,8 @@ export function ProjectServicesList({
       )}
       keyExtractor={(s) => s.id}
       compact={mode === "compact"}
+      isRowEditing={(s) => s.id === editingId}
+      renderEditingRow={renderEditingRow}
       emptyText="Sin servicios"
       mobileFooter={
         mode === "detailed" ? (

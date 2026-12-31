@@ -2,11 +2,158 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { PencilSimple, Trash } from "@/components/icons";
+import { Check, PencilSimple, Trash, X } from "@/components/icons";
 import { EXPENSE_CATEGORY_META } from "@/components/shared/domain-meta";
+import { Button } from "@/components/ui/button";
 import { DataTable, type DataTableColumn } from "@/components/ui/data-table";
+import { MoneyInput } from "@/components/ui/money-input";
+import { TextInput } from "@/components/ui/primitives";
+import { Select } from "@/components/ui/select";
 import { formatMoney, formatShortDate } from "@/domain/finance";
-import type { Client, Expense, Project } from "@/domain/types";
+import type { Client, Expense, ExpenseCategory, Project } from "@/domain/types";
+import type { ExpenseInput } from "@/lib/validation";
+
+const EXPENSE_CATEGORIES: ExpenseCategory[] = [
+  "materiales",
+  "mano_obra",
+  "traslado",
+  "herramientas",
+  "otros",
+  "garantia",
+];
+
+function InlineExpenseEditor({
+  expense,
+  onSave,
+  onCancel,
+}: {
+  expense: Expense;
+  onSave: (input: ExpenseInput) => Promise<void> | void;
+  onCancel: () => void;
+}) {
+  const [date, setDate] = React.useState(expense.date);
+  const [category, setCategory] = React.useState<ExpenseCategory>(
+    expense.category
+  );
+  const [detail, setDetail] = React.useState(expense.detail);
+  const [vendor, setVendor] = React.useState(expense.vendor);
+  const [amount, setAmount] = React.useState(expense.amount);
+  const [saving, setSaving] = React.useState(false);
+
+  const handleSave = async () => {
+    const cleanDetail = detail.trim();
+    if (!cleanDetail || amount <= 0) return;
+    setSaving(true);
+    try {
+      await onSave({
+        projectId: expense.projectId,
+        workerId: expense.workerId ?? null,
+        category,
+        detail: cleanDetail,
+        vendor: vendor.trim(),
+        amount,
+        date,
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div
+      className="p-3 bg-[var(--sidebar)]/65 border-y border-[var(--brand)]/35 space-y-2.5"
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          onCancel();
+        }
+      }}
+    >
+      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+        <div className="sm:col-span-3">
+          <label className="block text-[11px] text-[var(--muted-foreground)] mb-1">
+            Fecha
+          </label>
+          <TextInput
+            type="date"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+            className="!h-8 text-xs"
+          />
+        </div>
+        <div className="sm:col-span-4">
+          <label className="block text-[11px] text-[var(--muted-foreground)] mb-1">
+            Tipo
+          </label>
+          <Select
+            compact
+            value={category}
+            onChange={(e) => setCategory(e.target.value as ExpenseCategory)}
+          >
+            {EXPENSE_CATEGORIES.map((cat) => (
+              <option key={cat} value={cat}>
+                {EXPENSE_CATEGORY_META[cat].label}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <div className="sm:col-span-5">
+          <label className="block text-[11px] text-[var(--muted-foreground)] mb-1">
+            Monto
+          </label>
+          <MoneyInput size="sm" value={amount} onChange={setAmount} />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+        <div className="sm:col-span-6">
+          <label className="block text-[11px] text-[var(--muted-foreground)] mb-1">
+            Detalle
+          </label>
+          <TextInput
+            autoFocus
+            value={detail}
+            onChange={(e) => setDetail(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") handleSave();
+            }}
+            className="!h-8 text-xs"
+          />
+        </div>
+        <div className="sm:col-span-3">
+          <label className="block text-[11px] text-[var(--muted-foreground)] mb-1">
+            Proveedor
+          </label>
+          <TextInput
+            value={vendor}
+            placeholder="Opcional"
+            onChange={(e) => setVendor(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") handleSave();
+            }}
+            className="!h-8 text-xs"
+          />
+        </div>
+        <div className="sm:col-span-3 flex items-center justify-end gap-1.5">
+          <Button variant="ghost" size="sm" onClick={onCancel}>
+            <X size={13} />
+            Cancelar
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={saving || !detail.trim() || amount <= 0}
+            onClick={handleSave}
+          >
+            <Check size={13} />
+            Guardar
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function ExpensesList({
   expenses,
@@ -16,6 +163,7 @@ export function ExpensesList({
   footerLabel,
   footerAmount,
   emptyText = "Sin gastos registrados",
+  onInlineUpdate,
   onEdit,
   onDelete,
 }: {
@@ -26,10 +174,13 @@ export function ExpensesList({
   footerLabel?: string;
   footerAmount?: number;
   emptyText?: string;
+  onInlineUpdate?: (id: string, input: ExpenseInput) => Promise<void> | void;
   onEdit?: (expense: Expense) => void;
   onDelete?: (expense: Expense) => void;
 }) {
   const router = useRouter();
+  const [editingId, setEditingId] = React.useState<string | null>(null);
+
   const projectMap = React.useMemo(
     () => new Map(projects.map((p) => [p.id, p])),
     [projects]
@@ -45,7 +196,15 @@ export function ExpensesList({
     footerLabel ??
     `${expenses.length} ${expenses.length === 1 ? "gasto" : "gastos"}`;
 
-  const hasActions = Boolean(onEdit || onDelete);
+  const hasActions = Boolean(onInlineUpdate || onEdit || onDelete);
+
+  const handleEditTrigger = (exp: Expense) => {
+    if (onInlineUpdate) {
+      setEditingId((curr) => (curr === exp.id ? null : exp.id));
+    } else if (onEdit) {
+      onEdit(exp);
+    }
+  };
 
   const columns: DataTableColumn<Expense>[] = [
     {
@@ -106,7 +265,7 @@ export function ExpensesList({
       id: "amount",
       header: "Monto",
       align: "right",
-      cellClassName: "tabular-nums",
+      cellClassName: "tabular-nums whitespace-nowrap",
       cell: (exp) => (
         <span
           className={
@@ -128,17 +287,17 @@ export function ExpensesList({
             id: "actions",
             header: "",
             align: "right",
-            widthClass: "w-20",
+            widthClass: "w-[74px]",
             cell: (exp: Expense) => (
               <div className="inline-flex items-center justify-end gap-0.5">
-                {onEdit ? (
+                {onInlineUpdate || onEdit ? (
                   <button
                     type="button"
                     aria-label="Editar gasto"
-                    title="Editar gasto"
+                    title="Editar en línea"
                     onClick={(e) => {
                       e.stopPropagation();
-                      onEdit(exp);
+                      handleEditTrigger(exp);
                     }}
                     className="w-8 h-8 rounded-md inline-flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-hover)] cursor-pointer"
                   >
@@ -171,6 +330,19 @@ export function ExpensesList({
       data={expenses}
       columns={columns}
       keyExtractor={(e) => e.id}
+      isRowEditing={(e) => e.id === editingId}
+      renderEditingRow={(exp) =>
+        onInlineUpdate ? (
+          <InlineExpenseEditor
+            expense={exp}
+            onSave={async (input) => {
+              await onInlineUpdate(exp.id, input);
+              setEditingId(null);
+            }}
+            onCancel={() => setEditingId(null)}
+          />
+        ) : null
+      }
       onRowClick={
         showProject
           ? (exp) => {
@@ -215,13 +387,13 @@ export function ExpensesList({
               </span>
               {hasActions ? (
                 <div className="inline-flex items-center gap-0.5 -mr-1.5">
-                  {onEdit ? (
+                  {onInlineUpdate || onEdit ? (
                     <button
                       type="button"
                       aria-label="Editar gasto"
                       onClick={(e) => {
                         e.stopPropagation();
-                        onEdit(exp);
+                        handleEditTrigger(exp);
                       }}
                       className="w-8 h-8 rounded-md inline-flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-hover)] cursor-pointer"
                     >

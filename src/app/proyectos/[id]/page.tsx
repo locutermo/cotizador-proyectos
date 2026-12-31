@@ -58,6 +58,11 @@ import type {
   ServiceStatus,
 } from "@/domain/types";
 import { createClientId, todayIsoDate } from "@/lib/utils";
+import type {
+  ExpenseInput,
+  PaymentInput,
+  ProjectServiceInput,
+} from "@/lib/validation";
 
 const SERVICE_STATUS_CYCLE: ServiceStatus[] = [
   "pendiente",
@@ -80,7 +85,9 @@ export default function ProyectoDetailPage() {
     updateProjectService,
     updateProjectServiceStatus,
     deleteProjectService,
+    updateExpense,
     deleteExpense,
+    updatePayment,
     deletePayment,
     showToast,
   } = useApp();
@@ -314,6 +321,37 @@ export default function ProyectoDetailPage() {
     }
   };
 
+  const handleInlineUpdateService = async (
+    serviceId: string,
+    patch: Partial<ProjectServiceInput>
+  ) => {
+    const updated = await updateProjectService(project.id, serviceId, patch);
+    if (!isDirectQuote) {
+      const validIds = new Set((project.eps ?? []).map((e) => e.id));
+      const executed = serviceEpExecuted(updated, validIds);
+      const total = serviceSubtotal(updated);
+      const nextStatus: ServiceStatus =
+        total > 0 && executed >= total
+          ? "completado"
+          : executed > 0
+            ? "en_curso"
+            : "pendiente";
+      if (nextStatus !== updated.status) {
+        await updateProjectServiceStatus(project.id, serviceId, nextStatus);
+      }
+    }
+  };
+
+  const handleInlineUpdateExpense = async (id: string, input: ExpenseInput) => {
+    await updateExpense(id, input);
+    showToast("Gasto actualizado");
+  };
+
+  const handleInlineUpdatePayment = async (id: string, input: PaymentInput) => {
+    await updatePayment(id, input);
+    showToast("Cobro actualizado");
+  };
+
   const handleCollectEp = (ep: ProjectEp, amount: number) => {
     openDrawer("payment", {
       projectId: project.id,
@@ -470,7 +508,7 @@ export default function ProyectoDetailPage() {
       ) : null}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
-        <div className="order-first lg:order-last space-y-4 lg:sticky lg:top-6">
+        <div className="order-first lg:order-last space-y-4 lg:sticky lg:top-6 min-w-0">
           <Panel className="p-4 text-[13px]">
             <div className="flex items-center justify-between gap-2 mb-3">
               <h2 className="text-[13px] font-semibold">Resultado</h2>
@@ -691,7 +729,7 @@ export default function ProyectoDetailPage() {
           </Panel>
         </div>
 
-        <div className="lg:col-span-2 space-y-4">
+        <div className="lg:col-span-2 space-y-4 min-w-0">
           {isDirectQuote ? (
             <>
               <Panel className="overflow-hidden">
@@ -729,12 +767,7 @@ export default function ProyectoDetailPage() {
                   catalog={snapshot.catalog}
                   mode="detailed"
                   onCycleStatus={cycleServiceStatus}
-                  onEdit={(srv) =>
-                    openDrawer("service", {
-                      projectId: project.id,
-                      editId: srv.id,
-                    })
-                  }
+                  onInlineUpdate={handleInlineUpdateService}
                   onDelete={handleDeleteService}
                 />
               </Panel>
@@ -760,12 +793,7 @@ export default function ProyectoDetailPage() {
               onAddService={() =>
                 openDrawer("service", { projectId: project.id })
               }
-              onEditService={(srv) =>
-                openDrawer("service", {
-                  projectId: project.id,
-                  editId: srv.id,
-                })
-              }
+              onInlineUpdateService={handleInlineUpdateService}
               onDeleteService={handleDeleteService}
               onCollectEp={handleCollectEp}
               onOpenPdf={() => setEpDocOpen(true)}
@@ -792,7 +820,7 @@ export default function ProyectoDetailPage() {
               expenses={projectExpenses}
               footerLabel="Total gastos del proyecto"
               footerAmount={fin.totalExpenses}
-              onEdit={(exp) => openDrawer("expense", { editId: exp.id })}
+              onInlineUpdate={handleInlineUpdateExpense}
               onDelete={handleDeleteExpense}
             />
           </Panel>
@@ -815,7 +843,7 @@ export default function ProyectoDetailPage() {
             />
             <PaymentsList
               payments={projectPayments}
-              onEdit={(pay) => openDrawer("payment", { editId: pay.id })}
+              onInlineUpdate={handleInlineUpdatePayment}
               onDelete={handleDeletePayment}
             />
           </Panel>

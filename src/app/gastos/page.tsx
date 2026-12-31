@@ -23,7 +23,14 @@ const CATEGORY_FILTERS: FilterChipOption<"todos" | ExpenseCategory>[] = [
 ];
 
 export default function GastosPage() {
-  const { snapshot, openDrawer, deleteExpense, confirm, showToast } = useApp();
+  const {
+    snapshot,
+    openDrawer,
+    updateExpense,
+    deleteExpense,
+    confirm,
+    showToast,
+  } = useApp();
   const [catFilter, setCatFilter] = React.useState<"todos" | ExpenseCategory>(
     "todos"
   );
@@ -92,7 +99,10 @@ export default function GastosPage() {
           clients={snapshot.clients}
           showProject
           emptyText="Sin gastos con estos filtros"
-          onEdit={(exp) => openDrawer("expense", { editId: exp.id })}
+          onInlineUpdate={async (id, input) => {
+            await updateExpense(id, input);
+            showToast("Gasto actualizado");
+          }}
           onDelete={handleDelete}
         />
       </Panel>
