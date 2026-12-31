@@ -115,7 +115,8 @@ export interface AppRepository {
   updateProjectServiceStatus(
     projectId: string,
     serviceId: string,
-    status: ServiceStatus
+    status: ServiceStatus,
+    assignedWorkerId?: string | null
   ): Promise<ProjectService>;
   deleteProjectService(projectId: string, serviceId: string): Promise<string>;
 

@@ -314,6 +314,7 @@ export class MockRepository implements AppRepository {
         unitPrice: srv.unitPrice,
         workerUnitCost: srv.workerUnitCost ?? 0,
         status: "pendiente",
+        assignedWorkerId: srv.assignedWorkerId ?? null,
         note: srv.note.trim(),
         epAllocations: srv.epAllocations ?? {},
         deletedAt: null,
@@ -417,6 +418,7 @@ export class MockRepository implements AppRepository {
       unitPrice: input.unitPrice,
       workerUnitCost: input.workerUnitCost ?? 0,
       status: "pendiente",
+      assignedWorkerId: input.assignedWorkerId ?? null,
       note: input.note.trim(),
       epAllocations: input.epAllocations ?? {},
       deletedAt: null,
@@ -461,6 +463,9 @@ export class MockRepository implements AppRepository {
       ...(patch.workerUnitCost !== undefined
         ? { workerUnitCost: patch.workerUnitCost }
         : {}),
+      ...(patch.assignedWorkerId !== undefined
+        ? { assignedWorkerId: patch.assignedWorkerId }
+        : {}),
       ...(patch.note !== undefined ? { note: patch.note.trim() } : {}),
       ...(patch.epAllocations !== undefined
         ? { epAllocations: patch.epAllocations }
@@ -476,7 +481,8 @@ export class MockRepository implements AppRepository {
   async updateProjectServiceStatus(
     projectId: string,
     serviceId: string,
-    status: ServiceStatus
+    status: ServiceStatus,
+    assignedWorkerId?: string | null
   ): Promise<ProjectService> {
     const db = readStore();
     const pIdx = db.projects.findIndex((p) => p.id === projectId);
@@ -484,7 +490,11 @@ export class MockRepository implements AppRepository {
     const project = db.projects[pIdx];
     const sIdx = project.services.findIndex((s) => s.id === serviceId);
     if (sIdx < 0) throw new Error("Servicio no encontrado");
-    const updatedSrv: ProjectService = { ...project.services[sIdx], status };
+    const updatedSrv: ProjectService = {
+      ...project.services[sIdx],
+      status,
+      ...(assignedWorkerId !== undefined ? { assignedWorkerId } : {}),
+    };
     const nextServices = [...project.services];
     nextServices[sIdx] = updatedSrv;
     db.projects[pIdx] = { ...project, services: nextServices };
@@ -611,8 +621,12 @@ export class MockRepository implements AppRepository {
 
     const selectedSet = new Set(input.serviceIds);
     const nextServices = project.services.map((s) =>
-      selectedSet.has(s.id) && s.status === "pendiente"
-        ? { ...s, status: "asignado" as const }
+      selectedSet.has(s.id)
+        ? {
+            ...s,
+            status: s.status === "pendiente" ? ("asignado" as const) : s.status,
+            assignedWorkerId: input.workerId,
+          }
         : s
     );
 

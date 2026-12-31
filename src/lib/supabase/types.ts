@@ -102,6 +102,7 @@ export interface DbProjectServiceRow {
   unit_price_clp: number;
   worker_unit_cost_clp: number;
   status: ServiceStatus;
+  assigned_worker_id: string | null;
   description_for_worker: string;
   ep_allocations: Record<string, number> | null;
   sort_order: number;

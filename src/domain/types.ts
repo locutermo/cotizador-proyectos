@@ -101,6 +101,7 @@ export interface ProjectService {
   unitPrice: number;
   workerUnitCost: number;
   status: ServiceStatus;
+  assignedWorkerId?: string | null;
   note: string;
   epAllocations?: Record<string, number>;
   deletedAt?: string | null;

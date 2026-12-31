@@ -14,6 +14,7 @@ import {
   X,
 } from "@/components/icons";
 import { InlineServiceEditor } from "@/components/shared/inline-service-editor";
+import { ServiceStatusPicker } from "@/components/shared/service-status-picker";
 import { Button } from "@/components/ui/button";
 import { EmptyState, Panel, PanelHeader, SegmentedControl } from "@/components/ui/primitives";
 import { ProgressBar } from "@/components/ui/progress-bar";
@@ -27,7 +28,14 @@ import {
   serviceEpExecuted,
   serviceSubtotal,
 } from "@/domain/finance";
-import type { Payment, Project, ProjectEp, ProjectService } from "@/domain/types";
+import type {
+  Payment,
+  Project,
+  ProjectEp,
+  ProjectService,
+  ServiceStatus,
+  Worker,
+} from "@/domain/types";
 import { cn, normalizeText } from "@/lib/utils";
 import type { ProjectServiceInput } from "@/lib/validation";
 
@@ -165,6 +173,7 @@ function EpAmountInput({
 export interface EpExecutionPanelProps {
   project: Project;
   payments: Payment[];
+  workers: Worker[];
   onAddEp: () => Promise<ProjectEp>;
   onUpdateEp: (
     epId: string,
@@ -176,6 +185,12 @@ export interface EpExecutionPanelProps {
     epId: string,
     amount: number
   ) => Promise<void>;
+  onStatusChange: (
+    serviceId: string,
+    status: ServiceStatus,
+    assignedWorkerId: string | null
+  ) => Promise<void> | void;
+  onCreateWorker: (fullName: string) => Promise<Worker>;
   onAddService: () => void;
   onInlineUpdateService: (
     serviceId: string,
@@ -189,10 +204,13 @@ export interface EpExecutionPanelProps {
 export function EpExecutionPanel({
   project,
   payments,
+  workers,
   onAddEp,
   onUpdateEp,
   onDeleteEp,
   onUpdateAllocation,
+  onStatusChange,
+  onCreateWorker,
   onAddService,
   onInlineUpdateService,
   onDeleteService,
@@ -750,18 +768,30 @@ export function EpExecutionPanel({
                                 )}
                               </div>
 
-                              {otherEps.length > 0 ? (
-                                <div className="flex flex-wrap items-center gap-1 pt-0.5">
-                                  {otherEps.map((oe) => (
-                                    <span
-                                      key={oe.id}
-                                      className="inline-flex items-center px-1.5 py-0.5 rounded bg-[var(--sidebar)] text-[11px] text-[var(--muted-foreground)] tabular-nums"
-                                    >
-                                      {oe.label}: {formatMoney(srv.epAllocations?.[oe.id] ?? 0)}
-                                    </span>
-                                  ))}
-                                </div>
-                              ) : null}
+                              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                                <ServiceStatusPicker
+                                  status={srv.status}
+                                  assignedWorkerId={srv.assignedWorkerId}
+                                  workers={workers}
+                                  onChange={(nextStatus, nextWorkerId) =>
+                                    onStatusChange(
+                                      srv.id,
+                                      nextStatus,
+                                      nextWorkerId
+                                    )
+                                  }
+                                  onCreateWorker={onCreateWorker}
+                                />
+                                {otherEps.map((oe) => (
+                                  <span
+                                    key={oe.id}
+                                    className="inline-flex items-center px-1.5 py-0.5 rounded bg-[var(--sidebar)] text-[11px] text-[var(--muted-foreground)] tabular-nums"
+                                  >
+                                    {oe.label}:{" "}
+                                    {formatMoney(srv.epAllocations?.[oe.id] ?? 0)}
+                                  </span>
+                                ))}
+                              </div>
                             </div>
 
                             {/* Right controls for active EP */}

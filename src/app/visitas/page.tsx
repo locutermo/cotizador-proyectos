@@ -365,6 +365,10 @@ function VisitasWorkspace({
                             {srv.unit === "global"
                               ? "Global"
                               : `${formatQty(srv.qty)} ${srv.unit}`}
+                            {srv.assignedWorkerId &&
+                            workerMap.get(srv.assignedWorkerId)
+                              ? ` · Maestro: ${workerMap.get(srv.assignedWorkerId)}`
+                              : ""}
                             {srv.note ? ` · ${srv.note}` : ""}
                           </div>
                         </div>

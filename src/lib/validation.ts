@@ -21,6 +21,7 @@ export const projectServiceInputSchema = z.object({
   unit: z.string().trim().min(1),
   unitPrice: z.number().int().min(0, "El cobro debe ser 0 o mayor"),
   workerUnitCost: z.number().int().min(0).default(0),
+  assignedWorkerId: z.string().nullable().optional(),
   note: z.string().trim().default(""),
   epAllocations: z.record(z.string(), z.number().int().min(0)).optional(),
 });

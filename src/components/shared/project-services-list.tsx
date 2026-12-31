@@ -4,6 +4,7 @@ import * as React from "react";
 import { PencilSimple, Trash } from "@/components/icons";
 import { SERVICE_STATUS_META } from "@/components/shared/domain-meta";
 import { InlineServiceEditor } from "@/components/shared/inline-service-editor";
+import { ServiceStatusPicker } from "@/components/shared/service-status-picker";
 import { DataTable, type DataTableColumn } from "@/components/ui/data-table";
 import {
   InlineMoneyCell,
@@ -21,22 +22,31 @@ import type {
   ProjectService,
   ServiceCatalogItem,
   ServiceStatus,
+  Worker,
 } from "@/domain/types";
 import type { ProjectServiceInput } from "@/lib/validation";
 
 export function ProjectServicesList({
   services,
   catalog = [],
+  workers = [],
   mode = "detailed",
-  onCycleStatus,
+  onStatusChange,
+  onCreateWorker,
   onInlineUpdate,
   onEdit,
   onDelete,
 }: {
   services: ProjectService[];
   catalog?: ServiceCatalogItem[];
+  workers?: Worker[];
   mode?: "compact" | "detailed";
-  onCycleStatus?: (serviceId: string, current: ServiceStatus) => void;
+  onStatusChange?: (
+    serviceId: string,
+    status: ServiceStatus,
+    assignedWorkerId: string | null
+  ) => Promise<void> | void;
+  onCreateWorker?: (fullName: string) => Promise<Worker>;
   onInlineUpdate?: (
     serviceId: string,
     patch: Partial<ProjectServiceInput>
@@ -101,7 +111,7 @@ export function ProjectServicesList({
       id: "service",
       header: "Servicio",
       cell: (srv) => (
-        <div className="min-w-[150px]">
+        <div className="min-w-[140px]">
           {canInline && onInlineUpdate ? (
             <InlineTextCell
               value={srv.name}
@@ -221,19 +231,20 @@ export function ProjectServicesList({
       header: "Estado",
       cellClassName: "whitespace-nowrap",
       cell: (srv) => {
-        const meta = SERVICE_STATUS_META[srv.status];
-        if (!onCycleStatus) {
+        if (!onStatusChange) {
+          const meta = SERVICE_STATUS_META[srv.status];
           return <StatusDot label={meta.label} color={meta.color} />;
         }
         return (
-          <button
-            type="button"
-            onClick={() => onCycleStatus(srv.id, srv.status)}
-            title="Cambiar estado"
-            className="px-2 py-1 -ml-2 rounded hover:bg-[var(--surface-hover)] cursor-pointer transition-colors"
-          >
-            <StatusDot label={meta.label} color={meta.color} />
-          </button>
+          <ServiceStatusPicker
+            status={srv.status}
+            assignedWorkerId={srv.assignedWorkerId}
+            workers={workers}
+            onChange={(nextStatus, nextWorkerId) =>
+              onStatusChange(srv.id, nextStatus, nextWorkerId)
+            }
+            onCreateWorker={onCreateWorker}
+          />
         );
       },
     },
@@ -343,14 +354,16 @@ export function ProjectServicesList({
 
         <div className="flex items-center justify-between gap-2 pt-0.5">
           <div className="flex items-center gap-2 min-w-0">
-            {onCycleStatus ? (
-              <button
-                type="button"
-                onClick={() => onCycleStatus(srv.id, srv.status)}
-                className="px-2 py-1 -ml-2 rounded hover:bg-[var(--surface-hover)] cursor-pointer"
-              >
-                <StatusDot label={meta.label} color={meta.color} />
-              </button>
+            {onStatusChange ? (
+              <ServiceStatusPicker
+                status={srv.status}
+                assignedWorkerId={srv.assignedWorkerId}
+                workers={workers}
+                onChange={(nextStatus, nextWorkerId) =>
+                  onStatusChange(srv.id, nextStatus, nextWorkerId)
+                }
+                onCreateWorker={onCreateWorker}
+              />
             ) : (
               <StatusDot label={meta.label} color={meta.color} />
             )}

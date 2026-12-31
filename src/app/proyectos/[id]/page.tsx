@@ -64,13 +64,6 @@ import type {
   ProjectServiceInput,
 } from "@/lib/validation";
 
-const SERVICE_STATUS_CYCLE: ServiceStatus[] = [
-  "pendiente",
-  "asignado",
-  "en_curso",
-  "completado",
-];
-
 export default function ProyectoDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
@@ -82,6 +75,7 @@ export default function ProyectoDetailPage() {
     updateProject,
     updateProjectStatus,
     deleteProject,
+    createWorker,
     updateProjectService,
     updateProjectServiceStatus,
     deleteProjectService,
@@ -148,13 +142,23 @@ export default function ProyectoDetailPage() {
       ? Math.min(100, (fin.paidByClient / fin.totalCharged) * 100)
       : 0;
 
-  const cycleServiceStatus = async (
+  const handleServiceStatusChange = async (
     serviceId: string,
-    current: ServiceStatus
+    nextStatus: ServiceStatus,
+    assignedWorkerId: string | null
   ) => {
-    const idx = SERVICE_STATUS_CYCLE.indexOf(current);
-    const next = SERVICE_STATUS_CYCLE[(idx + 1) % SERVICE_STATUS_CYCLE.length];
-    await updateProjectServiceStatus(project.id, serviceId, next);
+    await updateProjectServiceStatus(
+      project.id,
+      serviceId,
+      nextStatus,
+      assignedWorkerId
+    );
+  };
+
+  const handleQuickCreateWorker = async (fullName: string) => {
+    const created = await createWorker({ fullName });
+    showToast(`Maestro "${created.fullName}" agregado`);
+    return created;
   };
 
   const handleDeleteProject = async () => {
@@ -765,8 +769,10 @@ export default function ProyectoDetailPage() {
                 <ProjectServicesList
                   services={project.services}
                   catalog={snapshot.catalog}
+                  workers={snapshot.workers}
                   mode="detailed"
-                  onCycleStatus={cycleServiceStatus}
+                  onStatusChange={handleServiceStatusChange}
+                  onCreateWorker={handleQuickCreateWorker}
                   onInlineUpdate={handleInlineUpdateService}
                   onDelete={handleDeleteService}
                 />
@@ -786,10 +792,13 @@ export default function ProyectoDetailPage() {
             <EpExecutionPanel
               project={project}
               payments={projectPayments}
+              workers={snapshot.workers}
               onAddEp={handleAddEp}
               onUpdateEp={handleUpdateEp}
               onDeleteEp={handleDeleteEp}
               onUpdateAllocation={handleUpdateEpAllocation}
+              onStatusChange={handleServiceStatusChange}
+              onCreateWorker={handleQuickCreateWorker}
               onAddService={() =>
                 openDrawer("service", { projectId: project.id })
               }

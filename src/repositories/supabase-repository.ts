@@ -95,6 +95,7 @@ function mapProjectService(row: DbProjectServiceRow): ProjectService {
     unitPrice: Number(row.unit_price_clp) || 0,
     workerUnitCost: Number(row.worker_unit_cost_clp) || 0,
     status: row.status,
+    assignedWorkerId: row.assigned_worker_id ?? null,
     note: row.description_for_worker,
     epAllocations: row.ep_allocations ?? {},
     deletedAt: row.deleted_at ?? null,
@@ -525,6 +526,7 @@ export class SupabaseRepository implements AppRepository {
           unit_price_clp: s.unitPrice,
           worker_unit_cost_clp: s.workerUnitCost ?? 0,
           status: "pendiente",
+          assigned_worker_id: s.assignedWorkerId ?? null,
           description_for_worker: s.note.trim(),
           ep_allocations: s.epAllocations ?? {},
           sort_order: idx,
@@ -661,6 +663,7 @@ export class SupabaseRepository implements AppRepository {
         unit_price_clp: input.unitPrice,
         worker_unit_cost_clp: input.workerUnitCost ?? 0,
         status: "pendiente",
+        assigned_worker_id: input.assignedWorkerId ?? null,
         description_for_worker: input.note.trim(),
         ep_allocations: input.epAllocations ?? {},
       })
@@ -692,6 +695,8 @@ export class SupabaseRepository implements AppRepository {
     if (patch.unitPrice !== undefined) payload.unit_price_clp = patch.unitPrice;
     if (patch.workerUnitCost !== undefined)
       payload.worker_unit_cost_clp = patch.workerUnitCost;
+    if (patch.assignedWorkerId !== undefined)
+      payload.assigned_worker_id = patch.assignedWorkerId;
     if (patch.note !== undefined) payload.description_for_worker = patch.note.trim();
     if (patch.epAllocations !== undefined)
       payload.ep_allocations = patch.epAllocations;
@@ -711,12 +716,17 @@ export class SupabaseRepository implements AppRepository {
   async updateProjectServiceStatus(
     _projectId: string,
     serviceId: string,
-    status: ServiceStatus
+    status: ServiceStatus,
+    assignedWorkerId?: string | null
   ): Promise<ProjectService> {
     const supabase = getSupabaseBrowserClient();
+    const payload: Record<string, unknown> = { status };
+    if (assignedWorkerId !== undefined) {
+      payload.assigned_worker_id = assignedWorkerId;
+    }
     const { data, error } = await supabase
       .from("project_services")
-      .update({ status })
+      .update(payload)
       .eq("id", serviceId)
       .select()
       .single();
@@ -876,9 +886,15 @@ export class SupabaseRepository implements AppRepository {
 
       await supabase
         .from("project_services")
-        .update({ status: "asignado" })
+        .update({ status: "asignado", assigned_worker_id: input.workerId })
         .in("id", input.serviceIds)
         .eq("status", "pendiente");
+
+      await supabase
+        .from("project_services")
+        .update({ assigned_worker_id: input.workerId })
+        .in("id", input.serviceIds)
+        .neq("status", "pendiente");
     }
 
     const { data: currentProj } = await supabase

@@ -180,7 +180,8 @@ interface AppContextValue {
   updateProjectServiceStatus: (
     projectId: string,
     serviceId: string,
-    status: ServiceStatus
+    status: ServiceStatus,
+    assignedWorkerId?: string | null
   ) => Promise<ProjectService>;
   deleteProjectService: (projectId: string, serviceId: string) => Promise<void>;
 
@@ -631,11 +632,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const updateProjectServiceStatus = React.useCallback(
-    async (projectId: string, serviceId: string, status: ServiceStatus) => {
+    async (
+      projectId: string,
+      serviceId: string,
+      status: ServiceStatus,
+      assignedWorkerId?: string | null
+    ) => {
       const updated = await getRepository().updateProjectServiceStatus(
         projectId,
         serviceId,
-        status
+        status,
+        assignedWorkerId
       );
       setRawSnapshot((prev) => ({
         ...prev,
