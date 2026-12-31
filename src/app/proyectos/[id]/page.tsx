@@ -7,6 +7,7 @@ import {
   CalendarBlank,
   CaretRight,
   CreditCard,
+  FileText,
   MapPin,
   PencilSimple,
   Plus,
@@ -15,10 +16,15 @@ import {
   Trash,
   UserCircle,
 } from "@/components/icons";
-import { PROJECT_STATUS_META } from "@/components/shared/domain-meta";
+import {
+  PROJECT_STATUS_META,
+  PROJECT_TYPE_LABELS,
+} from "@/components/shared/domain-meta";
 import { ExpensesList } from "@/components/shared/expenses-list";
+import { MeasurementsPanel } from "@/components/shared/measurements-panel";
 import { PaymentsList } from "@/components/shared/payments-list";
 import { ProjectServicesList } from "@/components/shared/project-services-list";
+import { QuoteDocumentModal } from "@/components/shared/quote-document-modal";
 import { Button } from "@/components/ui/button";
 import {
   EmptyState,
@@ -33,11 +39,13 @@ import { useApp } from "@/contexts/app-context";
 import {
   calculateProjectFinancials,
   formatMoney,
+  formatQty,
   formatShortDate,
   formatShortDateWithYear,
 } from "@/domain/finance";
 import type {
   Expense,
+  MeasurementGroup,
   Payment,
   ProjectService,
   ProjectStatus,
@@ -62,12 +70,15 @@ export default function ProyectoDetailPage() {
     updateProject,
     updateProjectStatus,
     deleteProject,
+    updateProjectService,
     updateProjectServiceStatus,
     deleteProjectService,
     deleteExpense,
     deletePayment,
     showToast,
   } = useApp();
+
+  const [quoteOpen, setQuoteOpen] = React.useState(false);
 
   const project = snapshot.projects.find((p) => p.id === params.id);
 
@@ -85,6 +96,8 @@ export default function ProyectoDetailPage() {
       </Panel>
     );
   }
+
+  const isDirectQuote = project.projectType !== "subcontrato";
 
   const client =
     snapshot.clients.find((c) => c.id === project.clientId) ??
@@ -166,6 +179,21 @@ export default function ProyectoDetailPage() {
     showToast("Cobro eliminado");
   };
 
+  const handleDeleteMeasurementGroup = (group: MeasurementGroup) =>
+    confirm({
+      title: "Eliminar sector de medición",
+      description: `Se quitará el detalle "${group.title}" (${group.items.length} ${
+        group.items.length === 1 ? "ambiente" : "ambientes"
+      }) de este presupuesto.`,
+      confirmLabel: "Eliminar",
+      variant: "danger",
+    });
+
+  const handleApplyMeasurement = async (serviceId: string, qty: number) => {
+    await updateProjectService(project.id, serviceId, { qty });
+    showToast(`Cantidad actualizada a ${formatQty(qty)}`);
+  };
+
   return (
     <div>
       <PageHeader
@@ -177,6 +205,8 @@ export default function ProyectoDetailPage() {
             </Link>
             <CaretRight size={12} />
             <span className="tabular-nums">{project.code}</span>
+            <span>·</span>
+            <span>{PROJECT_TYPE_LABELS[project.projectType]}</span>
           </>
         }
         actions={
@@ -199,6 +229,12 @@ export default function ProyectoDetailPage() {
               <option value="garantia">En garantía</option>
               <option value="cancelado">Cancelado</option>
             </Select>
+            {isDirectQuote ? (
+              <Button variant="outline" onClick={() => setQuoteOpen(true)}>
+                <FileText size={15} />
+                Presupuesto / PDF
+              </Button>
+            ) : null}
             <Button
               variant="outline"
               onClick={() => openDrawer("expense", { projectId: project.id })}
@@ -259,6 +295,7 @@ export default function ProyectoDetailPage() {
                 >
                   <UserCircle size={14} />
                   {client.fullName}
+                  {client.rut ? ` · RUT ${client.rut}` : ""}
                 </Link>
               )
             ) : null}
@@ -300,15 +337,40 @@ export default function ProyectoDetailPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
         <div className="order-first lg:order-last space-y-4 lg:sticky lg:top-6">
           <Panel className="p-4 text-[13px]">
-            <h2 className="text-[13px] font-semibold mb-3">Resultado</h2>
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <h2 className="text-[13px] font-semibold">Resultado</h2>
+              {isDirectQuote ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateProject(project.id, {
+                      includeIva: !project.includeIva,
+                    })
+                  }
+                  className="text-xs px-2 py-0.5 rounded border border-[var(--input-border)] bg-[var(--input-bg)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-hover)] cursor-pointer transition-colors"
+                >
+                  {project.includeIva
+                    ? `+ IVA (${project.ivaPct}%)`
+                    : `Sin IVA (${project.ivaPct}%)`}
+                </button>
+              ) : null}
+            </div>
 
             <div className="space-y-2">
               <div className="flex justify-between gap-3 font-medium">
-                <span>Cobrado</span>
+                <span>{project.includeIva ? "Cobrado (neto)" : "Cobrado"}</span>
                 <span className="tabular-nums">
-                  {formatMoney(fin.totalCharged)}
+                  {formatMoney(fin.subtotalNet)}
                 </span>
               </div>
+              {project.includeIva ? (
+                <div className="flex justify-between gap-3 text-xs text-[var(--muted-foreground)]">
+                  <span>IVA ({project.ivaPct}%) · total cliente {formatMoney(fin.totalCharged)}</span>
+                  <span className="tabular-nums">
+                    {formatMoney(fin.ivaAmount)}
+                  </span>
+                </div>
+              ) : null}
               <div className="space-y-1.5 pl-3 border-l border-[var(--border)] text-[var(--muted-foreground)]">
                 <div className="flex justify-between gap-3">
                   <span>Materiales</span>
@@ -478,6 +540,18 @@ export default function ProyectoDetailPage() {
             />
           </Panel>
 
+          {isDirectQuote ? (
+            <MeasurementsPanel
+              groups={project.measurements}
+              services={project.services}
+              onChangeGroups={async (next) => {
+                await updateProject(project.id, { measurements: next });
+              }}
+              onApplyToService={handleApplyMeasurement}
+              onRequestDeleteGroup={handleDeleteMeasurementGroup}
+            />
+          ) : null}
+
           <Panel className="overflow-hidden">
             <PanelHeader
               title="Gastos"
@@ -527,6 +601,18 @@ export default function ProyectoDetailPage() {
           </Panel>
         </div>
       </div>
+
+      {isDirectQuote ? (
+        <QuoteDocumentModal
+          open={quoteOpen}
+          onClose={() => setQuoteOpen(false)}
+          project={project}
+          client={client}
+          settings={snapshot.settings}
+          expenses={snapshot.expenses}
+          payments={snapshot.payments}
+        />
+      ) : null}
     </div>
   );
 }

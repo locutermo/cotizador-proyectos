@@ -26,7 +26,7 @@ import type {
 import type { AppRepository } from "./interfaces";
 import { createInitialSeed } from "./mock-seed";
 
-const STORAGE_KEY = "luis_carrasco_projects_v1";
+const STORAGE_KEY = "luis_carrasco_projects_v2";
 
 function readStore(): AppSnapshot {
   if (typeof window === "undefined") {
@@ -42,11 +42,22 @@ function readStore(): AppSnapshot {
     const parsed = JSON.parse(raw) as Partial<AppSnapshot>;
     const fallback = createInitialSeed();
     return {
-      settings: parsed.settings ?? fallback.settings,
+      settings: { ...fallback.settings, ...(parsed.settings ?? {}) },
       clients: Array.isArray(parsed.clients) ? parsed.clients : fallback.clients,
       catalog: Array.isArray(parsed.catalog) ? parsed.catalog : fallback.catalog,
       workers: Array.isArray(parsed.workers) ? parsed.workers : fallback.workers,
-      projects: Array.isArray(parsed.projects) ? parsed.projects : fallback.projects,
+      projects: Array.isArray(parsed.projects)
+        ? parsed.projects.map((p) => ({
+            ...p,
+            projectType: p.projectType ?? "directo",
+            includeIva: Boolean(p.includeIva),
+            ivaPct: p.ivaPct ?? fallback.settings.defaultIvaPct,
+            quoteConditions: Array.isArray(p.quoteConditions)
+              ? p.quoteConditions
+              : [],
+            measurements: Array.isArray(p.measurements) ? p.measurements : [],
+          }))
+        : fallback.projects,
       expenses: Array.isArray(parsed.expenses) ? parsed.expenses : fallback.expenses,
       payments: Array.isArray(parsed.payments) ? parsed.payments : fallback.payments,
       workOrders: Array.isArray(parsed.workOrders) ? parsed.workOrders : [],
@@ -83,6 +94,7 @@ export class MockRepository implements AppRepository {
       ),
       kind: input.kind,
       fullName: input.fullName.trim(),
+      rut: input.rut.trim(),
       phone: input.phone.trim(),
       email: input.email.trim(),
       address: input.address.trim(),
@@ -104,6 +116,7 @@ export class MockRepository implements AppRepository {
       ...db.clients[idx],
       ...(patch.kind !== undefined ? { kind: patch.kind } : {}),
       ...(patch.fullName !== undefined ? { fullName: patch.fullName.trim() } : {}),
+      ...(patch.rut !== undefined ? { rut: patch.rut.trim() } : {}),
       ...(patch.phone !== undefined ? { phone: patch.phone.trim() } : {}),
       ...(patch.email !== undefined ? { email: patch.email.trim() } : {}),
       ...(patch.address !== undefined ? { address: patch.address.trim() } : {}),
@@ -125,6 +138,7 @@ export class MockRepository implements AppRepository {
 
   async createCatalogItem(input: {
     name: string;
+    defaultSection?: string;
     unit: string;
     referencePrice?: number;
     referenceWorkerCost?: number;
@@ -133,6 +147,7 @@ export class MockRepository implements AppRepository {
     const item: ServiceCatalogItem = {
       id: createClientId("cat"),
       name: input.name.trim(),
+      defaultSection: (input.defaultSection ?? "Instalación").trim() || "Instalación",
       unit: input.unit.trim() || "unid",
       referencePrice: Math.max(0, Math.round(input.referencePrice ?? 0)),
       referenceWorkerCost: Math.max(0, Math.round(input.referenceWorkerCost ?? 0)),
@@ -149,7 +164,12 @@ export class MockRepository implements AppRepository {
     patch: Partial<
       Pick<
         ServiceCatalogItem,
-        "name" | "unit" | "referencePrice" | "referenceWorkerCost" | "active"
+        | "name"
+        | "defaultSection"
+        | "unit"
+        | "referencePrice"
+        | "referenceWorkerCost"
+        | "active"
       >
     >
   ): Promise<ServiceCatalogItem> {
@@ -159,6 +179,9 @@ export class MockRepository implements AppRepository {
     const updated: ServiceCatalogItem = {
       ...db.catalog[idx],
       ...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
+      ...(patch.defaultSection !== undefined
+        ? { defaultSection: patch.defaultSection.trim() || "Instalación" }
+        : {}),
       ...(patch.unit !== undefined ? { unit: patch.unit.trim() } : {}),
       ...(patch.referencePrice !== undefined
         ? { referencePrice: Math.max(0, Math.round(patch.referencePrice)) }
@@ -206,7 +229,9 @@ export class MockRepository implements AppRepository {
 
   async updateWorker(
     id: string,
-    patch: Partial<Pick<Worker, "fullName" | "phone" | "specialty" | "dailyRate" | "active">>
+    patch: Partial<
+      Pick<Worker, "fullName" | "phone" | "specialty" | "dailyRate" | "active">
+    >
   ): Promise<Worker> {
     const db = readStore();
     const idx = db.workers.findIndex((w) => w.id === id);
@@ -252,14 +277,25 @@ export class MockRepository implements AppRepository {
       id: projectId,
       code,
       clientId: input.clientId,
+      projectType: input.projectType,
       title: input.title.trim(),
+      quoteTitle: input.quoteTitle.trim() || db.settings.defaultQuoteTitle,
       address: input.address.trim() || client?.address || "",
       commune: input.commune.trim() || client?.commune || "",
-      status: "en_curso",
+      status: input.projectType === "directo" ? "en_curso" : "en_curso",
       startDate: input.startDate,
       estimatedEndDate: input.estimatedEndDate,
       workedDays: 0,
       reservePct: input.reservePct,
+      includeIva: input.includeIva,
+      ivaPct: input.ivaPct,
+      quoteConditions:
+        input.quoteConditions.length > 0
+          ? input.quoteConditions
+          : input.projectType === "directo"
+            ? [...db.settings.defaultQuoteConditions]
+            : [],
+      measurements: input.measurements ?? [],
       defaultWorkerId: db.workers.find((w) => !w.deletedAt)?.id ?? null,
       notes: input.notes.trim(),
       createdAt: new Date().toISOString(),
@@ -267,8 +303,9 @@ export class MockRepository implements AppRepository {
       services: input.services.map((srv) => ({
         id: createClientId("srv"),
         catalogId: srv.catalogId ?? null,
+        section: srv.section.trim() || "Instalación",
         name: srv.name.trim(),
-        qty: srv.qty,
+        qty: srv.unit === "global" ? 1 : srv.qty,
         unit: srv.unit,
         unitPrice: srv.unitPrice,
         workerUnitCost: srv.workerUnitCost ?? 0,
@@ -304,7 +341,9 @@ export class MockRepository implements AppRepository {
       Pick<
         Project,
         | "clientId"
+        | "projectType"
         | "title"
+        | "quoteTitle"
         | "address"
         | "commune"
         | "status"
@@ -313,6 +352,10 @@ export class MockRepository implements AppRepository {
         | "actualEndDate"
         | "workedDays"
         | "reservePct"
+        | "includeIva"
+        | "ivaPct"
+        | "quoteConditions"
+        | "measurements"
         | "defaultWorkerId"
         | "notes"
       >
@@ -325,6 +368,9 @@ export class MockRepository implements AppRepository {
       ...db.projects[idx],
       ...patch,
       ...(patch.title !== undefined ? { title: patch.title.trim() } : {}),
+      ...(patch.quoteTitle !== undefined
+        ? { quoteTitle: patch.quoteTitle.trim() }
+        : {}),
       ...(patch.address !== undefined ? { address: patch.address.trim() } : {}),
       ...(patch.commune !== undefined ? { commune: patch.commune.trim() } : {}),
       ...(patch.notes !== undefined ? { notes: patch.notes.trim() } : {}),
@@ -356,8 +402,9 @@ export class MockRepository implements AppRepository {
     const srv: ProjectService = {
       id: createClientId("srv"),
       catalogId: input.catalogId ?? null,
+      section: input.section.trim() || "Instalación",
       name: input.name.trim(),
-      qty: input.qty,
+      qty: input.unit === "global" ? 1 : input.qty,
       unit: input.unit,
       unitPrice: input.unitPrice,
       workerUnitCost: input.workerUnitCost ?? 0,
@@ -385,11 +432,19 @@ export class MockRepository implements AppRepository {
     const sIdx = project.services.findIndex((s) => s.id === serviceId);
     if (sIdx < 0) throw new Error("Servicio no encontrado");
     const prev = project.services[sIdx];
+    const nextUnit = patch.unit ?? prev.unit;
     const updatedSrv: ProjectService = {
       ...prev,
       ...(patch.catalogId !== undefined ? { catalogId: patch.catalogId } : {}),
+      ...(patch.section !== undefined
+        ? { section: patch.section.trim() || "Instalación" }
+        : {}),
       ...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
-      ...(patch.qty !== undefined ? { qty: patch.qty } : {}),
+      ...(patch.qty !== undefined
+        ? { qty: nextUnit === "global" ? 1 : patch.qty }
+        : nextUnit === "global"
+          ? { qty: 1 }
+          : {}),
       ...(patch.unit !== undefined ? { unit: patch.unit } : {}),
       ...(patch.unitPrice !== undefined ? { unitPrice: patch.unitPrice } : {}),
       ...(patch.workerUnitCost !== undefined

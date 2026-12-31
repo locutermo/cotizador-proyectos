@@ -42,9 +42,9 @@ export function buildWorkerWhatsAppMessage(params: {
     `*Trabajos (${selectedServices.length})*`,
     ...selectedServices.map(
       (s, i) =>
-        `${i + 1}. ${s.name} — ${formatQty(s.qty)} ${s.unit}${
-          s.note ? `\n   ${s.note}` : ""
-        }`
+        `${i + 1}. ${s.name}${
+          s.unit === "global" ? "" : ` — ${formatQty(s.qty)} ${s.unit}`
+        }${s.note ? `\n   ${s.note}` : ""}`
     ),
     "",
     `Pago acordado: ${formatMoney(agreedPay)}`,

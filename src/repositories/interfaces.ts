@@ -35,13 +35,24 @@ export interface AppRepository {
 
   createCatalogItem(input: {
     name: string;
+    defaultSection?: string;
     unit: string;
     referencePrice?: number;
     referenceWorkerCost?: number;
   }): Promise<ServiceCatalogItem>;
   updateCatalogItem(
     id: string,
-    patch: Partial<Pick<ServiceCatalogItem, "name" | "unit" | "referencePrice" | "referenceWorkerCost" | "active">>
+    patch: Partial<
+      Pick<
+        ServiceCatalogItem,
+        | "name"
+        | "defaultSection"
+        | "unit"
+        | "referencePrice"
+        | "referenceWorkerCost"
+        | "active"
+      >
+    >
   ): Promise<ServiceCatalogItem>;
   deleteCatalogItem(id: string): Promise<string>;
 
@@ -53,18 +64,24 @@ export interface AppRepository {
   }): Promise<Worker>;
   updateWorker(
     id: string,
-    patch: Partial<Pick<Worker, "fullName" | "phone" | "specialty" | "dailyRate" | "active">>
+    patch: Partial<
+      Pick<Worker, "fullName" | "phone" | "specialty" | "dailyRate" | "active">
+    >
   ): Promise<Worker>;
   deleteWorker(id: string): Promise<string>;
 
-  createProject(input: ProjectInput): Promise<{ project: Project; initialPayment?: Payment }>;
+  createProject(
+    input: ProjectInput
+  ): Promise<{ project: Project; initialPayment?: Payment }>;
   updateProject(
     id: string,
     patch: Partial<
       Pick<
         Project,
         | "clientId"
+        | "projectType"
         | "title"
+        | "quoteTitle"
         | "address"
         | "commune"
         | "status"
@@ -73,6 +90,10 @@ export interface AppRepository {
         | "actualEndDate"
         | "workedDays"
         | "reservePct"
+        | "includeIva"
+        | "ivaPct"
+        | "quoteConditions"
+        | "measurements"
         | "defaultWorkerId"
         | "notes"
       >
@@ -81,7 +102,10 @@ export interface AppRepository {
   updateProjectStatus(id: string, status: ProjectStatus): Promise<Project>;
   deleteProject(id: string): Promise<string>;
 
-  addProjectService(projectId: string, input: ProjectServiceInput): Promise<ProjectService>;
+  addProjectService(
+    projectId: string,
+    input: ProjectServiceInput
+  ): Promise<ProjectService>;
   updateProjectService(
     projectId: string,
     serviceId: string,
@@ -112,7 +136,11 @@ export interface AppRepository {
     patch: Partial<
       Pick<
         WorkOrder,
-        "workerId" | "scheduledDate" | "agreedLaborCost" | "status" | "instructions"
+        | "workerId"
+        | "scheduledDate"
+        | "agreedLaborCost"
+        | "status"
+        | "instructions"
       >
     >
   ): Promise<WorkOrder>;

@@ -16,6 +16,7 @@ import type {
   ExpenseCategory,
   PaymentMethod,
   ProjectStatus,
+  ProjectType,
   ServiceStatus,
   ServiceUnit,
 } from "@/domain/types";
@@ -30,15 +31,29 @@ export const COMMUNE_COMBOBOX_OPTIONS: ComboboxOption[] = ALL_COMMUNES.map(
 
 export const SERVICE_UNITS: readonly ServiceUnit[] = [
   "m²",
-  "unid",
   "ml",
+  "unid",
   "peldaño",
   "global",
+];
+
+export const DEFAULT_QUOTE_SECTIONS: readonly string[] = [
+  "Instalación",
+  "Pintura",
+  "Trabajo de albañilería",
+  "Cerámica",
+  "Terminaciones",
+  "Otros",
 ];
 
 export const CLIENT_TYPE_LABELS: Record<ClientType, string> = {
   particular: "Cliente directo",
   contratista: "Contratista",
+};
+
+export const PROJECT_TYPE_LABELS: Record<ProjectType, string> = {
+  directo: "Cotización directa",
+  subcontrato: "Encargo de contratista",
 };
 
 export const PROJECT_STATUS_META: Record<

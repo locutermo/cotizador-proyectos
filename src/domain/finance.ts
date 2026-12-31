@@ -1,6 +1,7 @@
 import type {
   ClientStats,
   Expense,
+  MeasurementGroup,
   Payment,
   Project,
   ProjectFinancials,
@@ -10,14 +11,71 @@ import type {
   WarrantyFundSummary,
 } from "./types";
 
-export function serviceSubtotal(service: Pick<ProjectService, "qty" | "unitPrice">): number {
+export function serviceSubtotal(
+  service: Pick<ProjectService, "qty" | "unitPrice" | "unit">
+): number {
+  if (service.unit === "global") {
+    return Math.round(Number(service.unitPrice) || 0);
+  }
   return Math.round((Number(service.qty) || 0) * (Number(service.unitPrice) || 0));
 }
 
 export function serviceEstimatedLabor(
-  service: Pick<ProjectService, "qty" | "workerUnitCost">
+  service: Pick<ProjectService, "qty" | "workerUnitCost" | "unit">
 ): number {
-  return Math.round((Number(service.qty) || 0) * (Number(service.workerUnitCost) || 0));
+  if (service.unit === "global") {
+    return Math.round(Number(service.workerUnitCost) || 0);
+  }
+  return Math.round(
+    (Number(service.qty) || 0) * (Number(service.workerUnitCost) || 0)
+  );
+}
+
+export function calculateMeasurementGroup(group: MeasurementGroup): {
+  rawTotal: number;
+  wasteAmount: number;
+  total: number;
+} {
+  const rawTotal =
+    Math.round(
+      group.items.reduce((acc, item) => acc + (Number(item.quantity) || 0), 0) *
+        100
+    ) / 100;
+  const pct = Math.max(0, Number(group.wastePct) || 0);
+  const wasteAmount = Math.round(rawTotal * (pct / 100) * 100) / 100;
+  const total = Math.round((rawTotal + wasteAmount) * 100) / 100;
+  return { rawTotal, wasteAmount, total };
+}
+
+export interface ServiceSectionGroup {
+  section: string;
+  services: ProjectService[];
+  subtotal: number;
+}
+
+export function groupServicesBySection(
+  services: ProjectService[]
+): ServiceSectionGroup[] {
+  const order: string[] = [];
+  const map = new Map<string, ProjectService[]>();
+
+  for (const srv of services) {
+    const key = srv.section?.trim() || "Instalación";
+    if (!map.has(key)) {
+      order.push(key);
+      map.set(key, []);
+    }
+    map.get(key)!.push(srv);
+  }
+
+  return order.map((section) => {
+    const items = map.get(section) ?? [];
+    return {
+      section,
+      services: items,
+      subtotal: items.reduce((acc, s) => acc + serviceSubtotal(s), 0),
+    };
+  });
 }
 
 export function calculateProjectFinancials(
@@ -25,10 +83,14 @@ export function calculateProjectFinancials(
   expenses: Expense[],
   payments: Payment[]
 ): ProjectFinancials {
-  const totalCharged = project.services.reduce(
+  const subtotalNet = project.services.reduce(
     (acc, srv) => acc + serviceSubtotal(srv),
     0
   );
+  const ivaAmount = project.includeIva
+    ? Math.round(subtotalNet * ((project.ivaPct || 19) / 100))
+    : 0;
+  const totalCharged = subtotalNet + ivaAmount;
 
   const projectExpenses = expenses.filter(
     (e) => e.projectId === project.id && e.category !== "garantia"
@@ -45,10 +107,13 @@ export function calculateProjectFinancials(
   const otros = sumBy("herramientas") + sumBy("otros");
   const totalExpenses = materiales + manoObra + traslado + otros;
 
-  const operatingMargin = totalCharged - totalExpenses;
-  const repairReserve = Math.round(totalCharged * ((project.reservePct || 0) / 100));
+  // Real profit and repair reserve are calculated on net revenue (excluding pass-through IVA)
+  const operatingMargin = subtotalNet - totalExpenses;
+  const repairReserve = Math.round(
+    subtotalNet * ((project.reservePct || 0) / 100)
+  );
   const netProfit = operatingMargin - repairReserve;
-  const netMarginPct = totalCharged > 0 ? (netProfit / totalCharged) * 100 : 0;
+  const netMarginPct = subtotalNet > 0 ? (netProfit / subtotalNet) * 100 : 0;
   const profitPerDay = project.workedDays > 0 ? netProfit / project.workedDays : 0;
 
   const paidByClient = payments
@@ -64,6 +129,8 @@ export function calculateProjectFinancials(
   ).length;
 
   return {
+    subtotalNet,
+    ivaAmount,
     totalCharged,
     materiales,
     manoObra,
@@ -145,11 +212,11 @@ export function calculateServiceProfitability(
 
   for (const project of projects) {
     const fin = calculateProjectFinancials(project, expenses, payments);
-    if (fin.totalCharged <= 0) continue;
+    if (fin.subtotalNet <= 0) continue;
 
     for (const srv of project.services) {
       const subtotal = serviceSubtotal(srv);
-      const share = subtotal / fin.totalCharged;
+      const share = subtotal / fin.subtotalNet;
       const cat = srv.catalogId
         ? catalog.find((c) => c.id === srv.catalogId)
         : undefined;

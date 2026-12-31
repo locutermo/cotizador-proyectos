@@ -5,6 +5,7 @@ import { Archive, ArrowCounterClockwise } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import {
   EmptyState,
+  Field,
   PageHeader,
   Panel,
   PanelHeader,
@@ -80,7 +81,7 @@ export default function ConfiguracionPage() {
             id: s.id,
             parentProjectId: p.id,
             title: s.name,
-            subtitle: `${p.title} · ${s.qty} ${s.unit}`,
+            subtitle: `${p.title} · ${s.unit === "global" ? "Global" : `${s.qty} ${s.unit}`}`,
             deletedAt: s.deletedAt,
           });
         }
@@ -234,6 +235,69 @@ export default function ConfiguracionPage() {
         </div>
       </Panel>
 
+      {/* Datos por defecto del presupuesto */}
+      <Panel className="overflow-hidden">
+        <PanelHeader title="Datos del presupuesto" />
+        <div className="p-4 space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Field id="cfg-contractor" label="Nombre del contratista">
+              <TextInput
+                id="cfg-contractor"
+                value={snapshot.settings.contractorName}
+                onChange={(e) =>
+                  updateSettings({ contractorName: e.target.value })
+                }
+              />
+            </Field>
+            <Field id="cfg-slogan" label="Mensaje al pie del presupuesto">
+              <TextInput
+                id="cfg-slogan"
+                value={snapshot.settings.quoteFooterSlogan}
+                onChange={(e) =>
+                  updateSettings({ quoteFooterSlogan: e.target.value })
+                }
+              />
+            </Field>
+          </div>
+
+          <Field id="cfg-qtitle" label="Encabezado por defecto">
+            <TextInput
+              id="cfg-qtitle"
+              value={snapshot.settings.defaultQuoteTitle}
+              onChange={(e) =>
+                updateSettings({ defaultQuoteTitle: e.target.value })
+              }
+            />
+          </Field>
+
+          <Field
+            id="cfg-conds"
+            label="Condiciones por defecto"
+            hint="Una condición por línea. Se precargan al crear presupuestos directos."
+          >
+            <textarea
+              id="cfg-conds"
+              rows={3}
+              value={snapshot.settings.defaultQuoteConditions.join("\n")}
+              onChange={(e) =>
+                updateSettings({
+                  defaultQuoteConditions: e.target.value.split("\n"),
+                })
+              }
+              onBlur={(e) =>
+                updateSettings({
+                  defaultQuoteConditions: e.target.value
+                    .split("\n")
+                    .map((x) => x.trim())
+                    .filter(Boolean),
+                })
+              }
+              className="w-full p-2.5 rounded-md border border-[var(--input-border)] bg-[var(--input-bg)] text-[var(--foreground)] text-base sm:text-[13px] focus:outline-none focus:border-[var(--brand)] focus:ring-2 focus:ring-[var(--brand-soft)]"
+            />
+          </Field>
+        </div>
+      </Panel>
+
       {/* Registros eliminados (Baja lógica) */}
       <Panel className="overflow-hidden">
         <PanelHeader
@@ -288,7 +352,7 @@ export default function ConfiguracionPage() {
         )}
       </Panel>
 
-      {/* Restaurar datos de prueba (sin textos técnicos) */}
+      {/* Restaurar datos de prueba */}
       {dataSource === "mock" ? (
         <Panel className="p-4 flex flex-wrap items-center justify-between gap-4">
           <div className="min-w-0">

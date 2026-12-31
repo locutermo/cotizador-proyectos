@@ -1,7 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { SERVICE_UNITS } from "@/components/shared/domain-meta";
+import {
+  DEFAULT_QUOTE_SECTIONS,
+  SERVICE_UNITS,
+} from "@/components/shared/domain-meta";
 import { Button } from "@/components/ui/button";
 import { Combobox, type ComboboxOption } from "@/components/ui/combobox";
 import { Drawer } from "@/components/ui/drawer";
@@ -39,7 +42,13 @@ export function ServiceDrawer() {
   const defaultCat = snapshot.catalog[0];
 
   const [catalogId, setCatalogId] = React.useState<string | null>(
-    () => editingService?.catalogId ?? (isEditing ? null : defaultCat?.id ?? null)
+    () =>
+      editingService?.catalogId ?? (isEditing ? null : defaultCat?.id ?? null)
+  );
+  const [section, setSection] = React.useState(
+    () =>
+      editingService?.section ??
+      (isEditing ? "Instalación" : defaultCat?.defaultSection ?? "Instalación")
   );
   const [name, setName] = React.useState(
     () => editingService?.name ?? (isEditing ? "" : defaultCat?.name ?? "")
@@ -52,7 +61,9 @@ export function ServiceDrawer() {
     () => editingService?.unit ?? defaultCat?.unit ?? "m²"
   );
   const [unitPrice, setUnitPrice] = React.useState(
-    () => editingService?.unitPrice ?? (isEditing ? 0 : defaultCat?.referencePrice ?? 0)
+    () =>
+      editingService?.unitPrice ??
+      (isEditing ? 0 : defaultCat?.referencePrice ?? 0)
   );
   const [workerUnitCost, setWorkerUnitCost] = React.useState(
     () => editingService?.workerUnitCost ?? 0
@@ -63,12 +74,32 @@ export function ServiceDrawer() {
 
   const priceInputRef = React.useRef<HTMLInputElement>(null);
 
+  const isGlobal = unit === "global";
+
+  const sectionOptions = React.useMemo<ComboboxOption[]>(() => {
+    const existing = new Set<string>(DEFAULT_QUOTE_SECTIONS);
+    if (project) {
+      for (const s of project.services) {
+        if (s.section) existing.add(s.section);
+      }
+    }
+    if (section) existing.add(section);
+    return Array.from(existing).map((sec) => ({ id: sec, label: sec }));
+  }, [project, section]);
+
   const catalogOptions = React.useMemo<ComboboxOption[]>(
     () =>
       snapshot.catalog.map((c) => ({
         id: c.id,
         label: c.name,
-        sub: c.referencePrice ? `${formatMoney(c.referencePrice)}/${c.unit}` : c.unit,
+        sub:
+          c.unit === "global"
+            ? c.referencePrice
+              ? `${formatMoney(c.referencePrice)} global`
+              : "global"
+            : c.referencePrice
+              ? `${formatMoney(c.referencePrice)}/${c.unit}`
+              : c.unit,
       })),
     [snapshot.catalog]
   );
@@ -82,15 +113,24 @@ export function ServiceDrawer() {
       unitPrice !== selectedCatalog.referencePrice
   );
 
-  const subtotal = serviceSubtotal({ qty, unitPrice });
-  const laborTotal = serviceEstimatedLabor({ qty, workerUnitCost });
+  const subtotal = serviceSubtotal({ qty: isGlobal ? 1 : qty, unitPrice, unit });
+  const laborTotal = serviceEstimatedLabor({
+    qty: isGlobal ? 1 : qty,
+    workerUnitCost,
+    unit,
+  });
 
   const handleSelectCatalog = (nextCatId: string) => {
     const cat = snapshot.catalog.find((c) => c.id === nextCatId);
     if (!cat) return;
     setCatalogId(cat.id);
+    if (cat.defaultSection) setSection(cat.defaultSection);
     setName(cat.name);
     setUnit(cat.unit);
+    if (cat.unit === "global") {
+      setQty(1);
+      setQtyInput("1");
+    }
     setUnitPrice(cat.referencePrice);
     if (workerUnitCost > 0) setWorkerUnitCost(cat.referenceWorkerCost);
     setErrors((prev) => ({ ...prev, name: "" }));
@@ -99,6 +139,7 @@ export function ServiceDrawer() {
   const handleCreateCatalog = async (newName: string, newUnit: string) => {
     const created = await createCatalogItem({
       name: newName,
+      defaultSection: section,
       unit: newUnit,
       referencePrice: 0,
       referenceWorkerCost: 0,
@@ -106,6 +147,10 @@ export function ServiceDrawer() {
     setCatalogId(created.id);
     setName(created.name);
     setUnit(created.unit);
+    if (created.unit === "global") {
+      setQty(1);
+      setQtyInput("1");
+    }
     setUnitPrice(0);
     setWorkerUnitCost(0);
     showToast(`Servicio "${created.name}" agregado al catálogo`);
@@ -116,8 +161,9 @@ export function ServiceDrawer() {
     if (!project) return;
     const parsed = projectServiceInputSchema.safeParse({
       catalogId,
+      section,
       name,
-      qty,
+      qty: isGlobal ? 1 : qty,
       unit,
       unitPrice,
       workerUnitCost,
@@ -154,7 +200,9 @@ export function ServiceDrawer() {
       summary={
         <div className="flex items-baseline gap-4">
           <div>
-            <div className="text-xs text-[var(--muted-foreground)]">Subtotal</div>
+            <div className="text-xs text-[var(--muted-foreground)]">
+              Subtotal
+            </div>
             <div className="text-base font-semibold tabular-nums">
               {formatMoney(subtotal)}
             </div>
@@ -182,6 +230,20 @@ export function ServiceDrawer() {
         </>
       }
     >
+      <Field id="srv-section" label="Sección del presupuesto">
+        <Combobox
+          id="srv-section"
+          value={section}
+          displayValue={section}
+          options={sectionOptions}
+          placeholder="Instalación, Pintura, Trabajo de albañilería..."
+          creatable
+          createPrefix="Usar sección"
+          onSelect={(opt) => setSection(opt.id)}
+          onCreate={(label) => setSection(label)}
+        />
+      </Field>
+
       <Field id="srv-catalog" label="Servicio del catálogo" error={errors.name}>
         <Combobox
           id="srv-catalog"
@@ -199,11 +261,11 @@ export function ServiceDrawer() {
         />
       </Field>
 
-      <Field id="srv-name" label="Nombre en este proyecto">
+      <Field id="srv-name" label="Descripción en el presupuesto">
         <TextInput
           id="srv-name"
           value={name}
-          placeholder="Ej: Piso flotante 8 mm dormitorio"
+          placeholder="Ej: Dos manos de esmalte al agua (perimetral exterior)"
           onChange={(e) => {
             setName(e.target.value);
             setErrors((prev) => ({ ...prev, name: "" }));
@@ -212,33 +274,22 @@ export function ServiceDrawer() {
       </Field>
 
       <div className="grid grid-cols-2 gap-3">
-        <Field id="srv-qty" label="Cantidad" error={errors.qty}>
-          <TextInput
-            id="srv-qty"
-            inputMode="decimal"
-            value={qtyInput}
-            invalid={Boolean(errors.qty)}
-            onChange={(e) => {
-              const raw = e.target.value;
-              const numVal =
-                parseFloat(raw.replace(/\./g, "").replace(",", ".")) || 0;
-              setQtyInput(raw);
-              setQty(numVal);
-              setErrors((prev) => ({ ...prev, qty: "" }));
-            }}
-            className="tabular-nums"
-          />
-        </Field>
-
-        <Field id="srv-unit" label="Unidad">
+        <Field id="srv-unit" label="Unidad / modalidad">
           <Select
             id="srv-unit"
             value={unit}
-            onChange={(e) => setUnit(e.target.value)}
+            onChange={(e) => {
+              const nextUnit = e.target.value;
+              setUnit(nextUnit);
+              if (nextUnit === "global") {
+                setQty(1);
+                setQtyInput("1");
+              }
+            }}
           >
             {SERVICE_UNITS.map((u) => (
               <option key={u} value={u}>
-                {u}
+                {u === "global" ? "Global (precio fijo)" : u}
               </option>
             ))}
             {!SERVICE_UNITS.includes(unit as (typeof SERVICE_UNITS)[number]) &&
@@ -247,10 +298,37 @@ export function ServiceDrawer() {
             ) : null}
           </Select>
         </Field>
+
+        {!isGlobal ? (
+          <Field id="srv-qty" label="Cantidad" error={errors.qty}>
+            <TextInput
+              id="srv-qty"
+              inputMode="decimal"
+              value={qtyInput}
+              invalid={Boolean(errors.qty)}
+              onChange={(e) => {
+                const raw = e.target.value;
+                const numVal =
+                  parseFloat(raw.replace(/\s/g, "").replace(",", ".")) || 0;
+                setQtyInput(raw);
+                setQty(numVal);
+                setErrors((prev) => ({ ...prev, qty: "" }));
+              }}
+              className="tabular-nums"
+            />
+          </Field>
+        ) : (
+          <div className="flex items-end pb-2 text-xs text-[var(--muted-foreground)]">
+            Partida a suma alzada (sin cantidad unitaria en el PDF).
+          </div>
+        )}
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <Field id="srv-price" label={`Cobro por ${unit}`}>
+        <Field
+          id="srv-price"
+          label={isGlobal ? "Monto total" : `Cobro por ${unit}`}
+        >
           <MoneyInput
             ref={priceInputRef}
             id="srv-price"
@@ -273,7 +351,7 @@ export function ServiceDrawer() {
 
         <Field
           id="srv-worker-cost"
-          label={`Pago maestro / ${unit}`}
+          label={isGlobal ? "Pago maestro total" : `Pago maestro / ${unit}`}
           optional
         >
           <MoneyInput
@@ -293,7 +371,8 @@ export function ServiceDrawer() {
                 }
                 className="underline hover:text-[var(--foreground)] cursor-pointer"
               >
-                usar {formatMoney(selectedCatalog.referenceWorkerCost)}/{unit}
+                usar {formatMoney(selectedCatalog.referenceWorkerCost)}
+                {isGlobal ? "" : `/${unit}`}
               </button>
             </div>
           ) : null}

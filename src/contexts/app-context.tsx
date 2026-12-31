@@ -57,6 +57,7 @@ export interface PendingProjectDraft {
   advancePayment: number;
   services: {
     catalogId: string | null;
+    section: string;
     name: string;
     qty: number;
     unit: string;
@@ -97,6 +98,7 @@ interface AppContextValue {
 
   createCatalogItem: (input: {
     name: string;
+    defaultSection?: string;
     unit: string;
     referencePrice?: number;
     referenceWorkerCost?: number;
@@ -106,7 +108,12 @@ interface AppContextValue {
     patch: Partial<
       Pick<
         ServiceCatalogItem,
-        "name" | "unit" | "referencePrice" | "referenceWorkerCost" | "active"
+        | "name"
+        | "defaultSection"
+        | "unit"
+        | "referencePrice"
+        | "referenceWorkerCost"
+        | "active"
       >
     >
   ) => Promise<ServiceCatalogItem>;
@@ -135,7 +142,9 @@ interface AppContextValue {
       Pick<
         Project,
         | "clientId"
+        | "projectType"
         | "title"
+        | "quoteTitle"
         | "address"
         | "commune"
         | "status"
@@ -144,6 +153,10 @@ interface AppContextValue {
         | "actualEndDate"
         | "workedDays"
         | "reservePct"
+        | "includeIva"
+        | "ivaPct"
+        | "quoteConditions"
+        | "measurements"
         | "defaultWorkerId"
         | "notes"
       >
@@ -410,6 +423,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const createCatalogItem = React.useCallback(
     async (input: {
       name: string;
+      defaultSection?: string;
       unit: string;
       referencePrice?: number;
       referenceWorkerCost?: number;
@@ -430,7 +444,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       patch: Partial<
         Pick<
           ServiceCatalogItem,
-          "name" | "unit" | "referencePrice" | "referenceWorkerCost" | "active"
+          | "name"
+          | "defaultSection"
+          | "unit"
+          | "referencePrice"
+          | "referenceWorkerCost"
+          | "active"
         >
       >
     ) => {
@@ -517,7 +536,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         Pick<
           Project,
           | "clientId"
+          | "projectType"
           | "title"
+          | "quoteTitle"
           | "address"
           | "commune"
           | "status"
@@ -526,6 +547,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           | "actualEndDate"
           | "workedDays"
           | "reservePct"
+          | "includeIva"
+          | "ivaPct"
+          | "quoteConditions"
+          | "measurements"
           | "defaultWorkerId"
           | "notes"
         >

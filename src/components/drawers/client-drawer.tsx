@@ -43,6 +43,7 @@ export function ClientDrawer() {
   const [fullName, setFullName] = React.useState(
     () => editingClient?.fullName ?? drawer?.prefillClientName ?? ""
   );
+  const [rut, setRut] = React.useState(() => editingClient?.rut ?? "");
   const [phone, setPhone] = React.useState(() => editingClient?.phone ?? "");
   const [email, setEmail] = React.useState(() => editingClient?.email ?? "");
   const [address, setAddress] = React.useState(
@@ -67,6 +68,7 @@ export function ClientDrawer() {
     const parsed = clientInputSchema.safeParse({
       kind,
       fullName,
+      rut,
       phone,
       email,
       address,
@@ -197,7 +199,7 @@ export function ClientDrawer() {
               autoFocus
               value={fullName}
               invalid={Boolean(errors.fullName)}
-              placeholder="Patricia Silva"
+              placeholder="Jorge Benites"
               onChange={(e) => {
                 setFullName(e.target.value);
                 setErrors((prev) => ({ ...prev, fullName: "" }));
@@ -205,6 +207,16 @@ export function ClientDrawer() {
             />
           </Field>
         </div>
+
+        <Field id="cl-rut" label="RUT" optional>
+          <TextInput
+            id="cl-rut"
+            value={rut}
+            placeholder="14.823.410-5"
+            onChange={(e) => setRut(e.target.value)}
+            className="tabular-nums"
+          />
+        </Field>
 
         <Field id="cl-phone" label="Teléfono" error={errors.phone}>
           <TextInput
@@ -220,19 +232,21 @@ export function ClientDrawer() {
           />
         </Field>
 
-        <Field id="cl-email" label="Correo" optional error={errors.email}>
-          <TextInput
-            id="cl-email"
-            type="email"
-            value={email}
-            invalid={Boolean(errors.email)}
-            placeholder="nombre@correo.com"
-            onChange={(e) => {
-              setEmail(e.target.value);
-              setErrors((prev) => ({ ...prev, email: "" }));
-            }}
-          />
-        </Field>
+        <div className="sm:col-span-2">
+          <Field id="cl-email" label="Correo" optional error={errors.email}>
+            <TextInput
+              id="cl-email"
+              type="email"
+              value={email}
+              invalid={Boolean(errors.email)}
+              placeholder="nombre@correo.com"
+              onChange={(e) => {
+                setEmail(e.target.value);
+                setErrors((prev) => ({ ...prev, email: "" }));
+              }}
+            />
+          </Field>
+        </div>
 
         <div className="sm:col-span-2">
           <Field id="cl-address" label="Dirección" error={errors.address}>

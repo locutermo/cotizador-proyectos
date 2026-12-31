@@ -2,7 +2,10 @@
 
 import * as React from "react";
 import { Check, PencilSimple, Plus, Trash, X } from "@/components/icons";
-import { SERVICE_UNITS } from "@/components/shared/domain-meta";
+import {
+  DEFAULT_QUOTE_SECTIONS,
+  SERVICE_UNITS,
+} from "@/components/shared/domain-meta";
 import { Button } from "@/components/ui/button";
 import { DataTable, type DataTableColumn } from "@/components/ui/data-table";
 import { MoneyInput } from "@/components/ui/money-input";
@@ -30,12 +33,14 @@ export default function AjustesPage() {
   } = useApp();
 
   const [newSvcName, setNewSvcName] = React.useState("");
+  const [newSvcSection, setNewSvcSection] = React.useState<string>("Instalación");
   const [newSvcUnit, setNewSvcUnit] = React.useState<string>("m²");
   const [newSvcPrice, setNewSvcPrice] = React.useState(0);
   const [newSvcWorkerCost, setNewSvcWorkerCost] = React.useState(0);
 
   const [editingSvcId, setEditingSvcId] = React.useState<string | null>(null);
   const [editSvcName, setEditSvcName] = React.useState("");
+  const [editSvcSection, setEditSvcSection] = React.useState("Instalación");
   const [editSvcUnit, setEditSvcUnit] = React.useState<string>("m²");
 
   const [newWorkerName, setNewWorkerName] = React.useState("");
@@ -55,6 +60,7 @@ export default function AjustesPage() {
     if (!newSvcName.trim()) return;
     await createCatalogItem({
       name: newSvcName,
+      defaultSection: newSvcSection,
       unit: newSvcUnit,
       referencePrice: newSvcPrice,
       referenceWorkerCost: newSvcWorkerCost,
@@ -68,12 +74,17 @@ export default function AjustesPage() {
   const startEditService = (item: ServiceCatalogItem) => {
     setEditingSvcId(item.id);
     setEditSvcName(item.name);
+    setEditSvcSection(item.defaultSection ?? "Instalación");
     setEditSvcUnit(item.unit);
   };
 
   const saveEditService = async (id: string) => {
     if (!editSvcName.trim()) return;
-    await updateCatalogItem(id, { name: editSvcName, unit: editSvcUnit });
+    await updateCatalogItem(id, {
+      name: editSvcName,
+      defaultSection: editSvcSection,
+      unit: editSvcUnit,
+    });
     setEditingSvcId(null);
     showToast("Servicio actualizado");
   };
@@ -144,18 +155,39 @@ export default function AjustesPage() {
       header: "Servicio",
       cell: (item) =>
         editingSvcId === item.id ? (
-          <TextInput
-            value={editSvcName}
-            aria-label="Nombre del servicio"
-            onChange={(e) => setEditSvcName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") saveEditService(item.id);
-              if (e.key === "Escape") setEditingSvcId(null);
-            }}
-            className="h-8 text-[13px]"
-          />
+          <div className="space-y-1.5">
+            <TextInput
+              value={editSvcName}
+              aria-label="Nombre del servicio"
+              onChange={(e) => setEditSvcName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") saveEditService(item.id);
+                if (e.key === "Escape") setEditingSvcId(null);
+              }}
+              className="h-8 text-[13px]"
+            />
+            <Select
+              compact
+              aria-label="Sección"
+              value={editSvcSection}
+              onChange={(e) => setEditSvcSection(e.target.value)}
+            >
+              {DEFAULT_QUOTE_SECTIONS.map((sec) => (
+                <option key={sec} value={sec}>
+                  {sec}
+                </option>
+              ))}
+            </Select>
+          </div>
         ) : (
-          item.name
+          <>
+            <div>{item.name}</div>
+            {item.defaultSection ? (
+              <div className="text-xs text-[var(--muted-foreground)] mt-0.5">
+                {item.defaultSection}
+              </div>
+            ) : null}
+          </>
         ),
     },
     {
@@ -200,6 +232,7 @@ export default function AjustesPage() {
       id: "refWorker",
       header: "Maestro ref.",
       align: "right",
+      hideBelow: "xl",
       cell: (item) => (
         <MoneyInput
           size="sm"
@@ -403,14 +436,26 @@ export default function AjustesPage() {
                 <div className="space-y-2.5">
                   {isEd ? (
                     <div className="space-y-2">
+                      <TextInput
+                        value={editSvcName}
+                        aria-label="Nombre del servicio"
+                        onChange={(e) => setEditSvcName(e.target.value)}
+                        className="h-9 text-sm"
+                      />
                       <div className="grid grid-cols-12 gap-2">
                         <div className="col-span-8">
-                          <TextInput
-                            value={editSvcName}
-                            aria-label="Nombre del servicio"
-                            onChange={(e) => setEditSvcName(e.target.value)}
-                            className="h-9 text-sm"
-                          />
+                          <Select
+                            compact
+                            aria-label="Sección"
+                            value={editSvcSection}
+                            onChange={(e) => setEditSvcSection(e.target.value)}
+                          >
+                            {DEFAULT_QUOTE_SECTIONS.map((sec) => (
+                              <option key={sec} value={sec}>
+                                {sec}
+                              </option>
+                            ))}
+                          </Select>
                         </div>
                         <div className="col-span-4">
                           <Select
@@ -445,14 +490,21 @@ export default function AjustesPage() {
                       </div>
                     </div>
                   ) : (
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-[13px] font-medium truncate">
-                          {item.name}
-                        </span>
-                        <span className="text-xs text-[var(--muted-foreground)] px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--border)] shrink-0">
-                          {item.unit}
-                        </span>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="text-[13px] font-medium truncate">
+                            {item.name}
+                          </span>
+                          <span className="text-xs text-[var(--muted-foreground)] px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--border)] shrink-0">
+                            {item.unit}
+                          </span>
+                        </div>
+                        {item.defaultSection ? (
+                          <div className="text-xs text-[var(--muted-foreground)] mt-0.5">
+                            {item.defaultSection}
+                          </div>
+                        ) : null}
                       </div>
                       <div className="inline-flex items-center gap-0.5 -mr-1.5 shrink-0">
                         <button
@@ -516,7 +568,7 @@ export default function AjustesPage() {
             onSubmit={handleAddService}
             className="p-3 border-t border-[var(--border)] grid grid-cols-12 gap-2 items-center"
           >
-            <div className="col-span-8 sm:col-span-4">
+            <div className="col-span-12 sm:col-span-6">
               <TextInput
                 placeholder="Nuevo servicio"
                 value={newSvcName}
@@ -524,7 +576,21 @@ export default function AjustesPage() {
                 className="h-9 sm:h-8 text-sm sm:text-xs"
               />
             </div>
-            <div className="col-span-4 sm:col-span-2">
+            <div className="col-span-7 sm:col-span-4">
+              <Select
+                compact
+                aria-label="Sección"
+                value={newSvcSection}
+                onChange={(e) => setNewSvcSection(e.target.value)}
+              >
+                {DEFAULT_QUOTE_SECTIONS.map((sec) => (
+                  <option key={sec} value={sec}>
+                    {sec}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div className="col-span-5 sm:col-span-2">
               <Select
                 compact
                 aria-label="Unidad"
@@ -538,33 +604,33 @@ export default function AjustesPage() {
                 ))}
               </Select>
             </div>
-            <div className="col-span-6 sm:col-span-2">
+            <div className="col-span-6 sm:col-span-4">
               <MoneyInput
                 size="sm"
-                placeholder="Cobro"
+                placeholder="Cobro ref."
                 ariaLabel="Cobro referencial"
                 value={newSvcPrice}
                 onChange={setNewSvcPrice}
               />
             </div>
-            <div className="col-span-6 sm:col-span-2">
+            <div className="col-span-6 sm:col-span-4">
               <MoneyInput
                 size="sm"
-                placeholder="Maestro"
+                placeholder="Maestro ref."
                 ariaLabel="Costo maestro referencial"
                 value={newSvcWorkerCost}
                 onChange={setNewSvcWorkerCost}
               />
             </div>
-            <div className="col-span-12 sm:col-span-2 flex justify-end">
+            <div className="col-span-12 sm:col-span-4 flex justify-end">
               <Button
                 type="submit"
                 variant="outline"
                 size="sm"
-                className="w-full sm:w-auto"
+                className="w-full"
               >
                 <Plus size={13} />
-                Agregar
+                Agregar servicio
               </Button>
             </div>
           </form>

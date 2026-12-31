@@ -1,8 +1,10 @@
 import type {
   ClientType,
   ExpenseCategory,
+  MeasurementGroup,
   PaymentMethod,
   ProjectStatus,
+  ProjectType,
   ServiceStatus,
   WorkOrderStatus,
 } from "@/domain/types";
@@ -11,6 +13,11 @@ export interface DbAppSettingsRow {
   user_id: string;
   default_reserve_pct: number;
   currency_locale: string;
+  contractor_name: string | null;
+  default_quote_title: string | null;
+  default_quote_conditions: string[] | null;
+  quote_footer_slogan: string | null;
+  default_iva_pct: number | null;
   updated_at: string;
 }
 
@@ -20,6 +27,7 @@ export interface DbClientRow {
   code: string;
   client_type: ClientType;
   full_name: string;
+  rut: string | null;
   phone: string;
   email: string;
   default_address: string;
@@ -33,6 +41,7 @@ export interface DbServiceCatalogRow {
   id: string;
   user_id: string;
   name: string;
+  default_section: string | null;
   default_unit: string;
   reference_unit_price_clp: number;
   reference_worker_cost_clp: number;
@@ -55,8 +64,10 @@ export interface DbProjectRow {
   id: string;
   user_id: string;
   client_id: string;
+  project_type: ProjectType | null;
   code: string;
   title: string;
+  quote_title: string | null;
   address: string;
   commune: string;
   status: ProjectStatus;
@@ -65,6 +76,10 @@ export interface DbProjectRow {
   actual_end_date: string | null;
   worked_days: number;
   repair_reserve_pct: number;
+  include_iva: boolean | null;
+  iva_pct: number | null;
+  quote_conditions: string[] | null;
+  measurements: MeasurementGroup[] | null;
   default_worker_id: string | null;
   notes: string;
   created_at: string;
@@ -76,6 +91,7 @@ export interface DbProjectServiceRow {
   user_id: string;
   project_id: string;
   catalog_id: string | null;
+  section_name: string | null;
   name: string;
   quantity: number;
   unit: string;

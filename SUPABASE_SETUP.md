@@ -10,6 +10,7 @@ Cuando tengas tu proyecto de Supabase listo, sigue estos pasos para activar la p
 2. Abre **SQL Editor** y ejecuta en orden las migraciones:
    - `supabase/migrations/0001_initial_schema.sql`
    - `supabase/migrations/0002_soft_deletes.sql`
+   - `supabase/migrations/0003_quotes_and_measurements.sql`
    Esto crea todas las tablas (`clients`, `service_catalog`, `workers`, `projects`, `project_services`, `expenses`, `payments`, `work_orders`, `work_order_services`), columnas `deleted_at` para baja lógica, índices, triggers `updated_at` y políticas de Row Level Security (RLS).
 
 ## 2. Configurar variables de entorno

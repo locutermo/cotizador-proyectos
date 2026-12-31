@@ -35,6 +35,10 @@ import type {
   WorkOrderInput,
 } from "@/lib/validation";
 import type { AppRepository } from "./interfaces";
+import {
+  DEFAULT_QUOTE_CONDITIONS,
+  DEFAULT_QUOTE_TITLE,
+} from "./mock-seed";
 
 function mapClient(row: DbClientRow): Client {
   return {
@@ -42,6 +46,7 @@ function mapClient(row: DbClientRow): Client {
     code: row.code,
     kind: row.client_type,
     fullName: row.full_name,
+    rut: row.rut ?? "",
     phone: row.phone,
     email: row.email,
     address: row.default_address,
@@ -56,6 +61,7 @@ function mapCatalog(row: DbServiceCatalogRow): ServiceCatalogItem {
   return {
     id: row.id,
     name: row.name,
+    defaultSection: row.default_section ?? "Instalación",
     unit: row.default_unit,
     referencePrice: Number(row.reference_unit_price_clp) || 0,
     referenceWorkerCost: Number(row.reference_worker_cost_clp) || 0,
@@ -80,6 +86,7 @@ function mapProjectService(row: DbProjectServiceRow): ProjectService {
   return {
     id: row.id,
     catalogId: row.catalog_id,
+    section: row.section_name ?? "Instalación",
     name: row.name,
     qty: Number(row.quantity) || 0,
     unit: row.unit,
@@ -99,7 +106,9 @@ function mapProject(
     id: row.id,
     code: row.code,
     clientId: row.client_id,
+    projectType: row.project_type ?? "directo",
     title: row.title,
+    quoteTitle: row.quote_title ?? "",
     address: row.address,
     commune: row.commune,
     status: row.status,
@@ -108,6 +117,12 @@ function mapProject(
     actualEndDate: row.actual_end_date,
     workedDays: Number(row.worked_days) || 0,
     reservePct: Number(row.repair_reserve_pct) || 0,
+    includeIva: Boolean(row.include_iva),
+    ivaPct: Number(row.iva_pct ?? 19),
+    quoteConditions: Array.isArray(row.quote_conditions)
+      ? row.quote_conditions
+      : [],
+    measurements: Array.isArray(row.measurements) ? row.measurements : [],
     defaultWorkerId: row.default_worker_id,
     notes: row.notes,
     services,
@@ -224,6 +239,17 @@ export class SupabaseRepository implements AppRepository {
       settings: {
         defaultReservePct: Number(settingsRow?.default_reserve_pct ?? 8),
         currencyLocale: settingsRow?.currency_locale ?? "es-CL",
+        contractorName: settingsRow?.contractor_name ?? "Luis Carrasco Fernandez",
+        defaultQuoteTitle:
+          settingsRow?.default_quote_title ?? DEFAULT_QUOTE_TITLE,
+        defaultQuoteConditions: Array.isArray(
+          settingsRow?.default_quote_conditions
+        )
+          ? settingsRow.default_quote_conditions
+          : [...DEFAULT_QUOTE_CONDITIONS],
+        quoteFooterSlogan:
+          settingsRow?.quote_footer_slogan ?? "UN SERVICIO CONFIABLE!",
+        defaultIvaPct: Number(settingsRow?.default_iva_pct ?? 19),
       },
       clients: ((clientsRes.data ?? []) as DbClientRow[]).map(mapClient),
       catalog: ((catalogRes.data ?? []) as DbServiceCatalogRow[]).map(mapCatalog),
@@ -254,6 +280,7 @@ export class SupabaseRepository implements AppRepository {
         code,
         client_type: input.kind,
         full_name: input.fullName.trim(),
+        rut: input.rut.trim(),
         phone: input.phone.trim(),
         email: input.email.trim(),
         default_address: input.address.trim(),
@@ -272,6 +299,7 @@ export class SupabaseRepository implements AppRepository {
     const payload: Record<string, unknown> = {};
     if (patch.kind !== undefined) payload.client_type = patch.kind;
     if (patch.fullName !== undefined) payload.full_name = patch.fullName.trim();
+    if (patch.rut !== undefined) payload.rut = patch.rut.trim();
     if (patch.phone !== undefined) payload.phone = patch.phone.trim();
     if (patch.email !== undefined) payload.email = patch.email.trim();
     if (patch.address !== undefined) payload.default_address = patch.address.trim();
@@ -302,6 +330,7 @@ export class SupabaseRepository implements AppRepository {
 
   async createCatalogItem(input: {
     name: string;
+    defaultSection?: string;
     unit: string;
     referencePrice?: number;
     referenceWorkerCost?: number;
@@ -313,6 +342,7 @@ export class SupabaseRepository implements AppRepository {
       .insert({
         user_id: userId,
         name: input.name.trim(),
+        default_section: (input.defaultSection ?? "Instalación").trim() || "Instalación",
         default_unit: input.unit.trim() || "unid",
         reference_unit_price_clp: Math.max(0, Math.round(input.referencePrice ?? 0)),
         reference_worker_cost_clp: Math.max(0, Math.round(input.referenceWorkerCost ?? 0)),
@@ -330,13 +360,20 @@ export class SupabaseRepository implements AppRepository {
     patch: Partial<
       Pick<
         ServiceCatalogItem,
-        "name" | "unit" | "referencePrice" | "referenceWorkerCost" | "active"
+        | "name"
+        | "defaultSection"
+        | "unit"
+        | "referencePrice"
+        | "referenceWorkerCost"
+        | "active"
       >
     >
   ): Promise<ServiceCatalogItem> {
     const supabase = getSupabaseBrowserClient();
     const payload: Record<string, unknown> = {};
     if (patch.name !== undefined) payload.name = patch.name.trim();
+    if (patch.defaultSection !== undefined)
+      payload.default_section = patch.defaultSection.trim() || "Instalación";
     if (patch.unit !== undefined) payload.default_unit = patch.unit.trim();
     if (patch.referencePrice !== undefined)
       payload.reference_unit_price_clp = Math.max(0, Math.round(patch.referencePrice));
@@ -393,7 +430,9 @@ export class SupabaseRepository implements AppRepository {
 
   async updateWorker(
     id: string,
-    patch: Partial<Pick<Worker, "fullName" | "phone" | "specialty" | "dailyRate" | "active">>
+    patch: Partial<
+      Pick<Worker, "fullName" | "phone" | "specialty" | "dailyRate" | "active">
+    >
   ): Promise<Worker> {
     const supabase = getSupabaseBrowserClient();
     const payload: Record<string, unknown> = {};
@@ -443,8 +482,10 @@ export class SupabaseRepository implements AppRepository {
       .insert({
         user_id: userId,
         client_id: input.clientId,
+        project_type: input.projectType,
         code,
         title: input.title.trim(),
+        quote_title: input.quoteTitle.trim() || DEFAULT_QUOTE_TITLE,
         address: input.address.trim(),
         commune: input.commune.trim(),
         status: "en_curso",
@@ -452,6 +493,10 @@ export class SupabaseRepository implements AppRepository {
         estimated_end_date: input.estimatedEndDate,
         worked_days: 0,
         repair_reserve_pct: input.reservePct,
+        include_iva: input.includeIva,
+        iva_pct: input.ivaPct,
+        quote_conditions: input.quoteConditions,
+        measurements: input.measurements,
         notes: input.notes.trim(),
       })
       .select()
@@ -466,8 +511,9 @@ export class SupabaseRepository implements AppRepository {
           user_id: userId,
           project_id: projRow.id,
           catalog_id: s.catalogId ?? null,
+          section_name: s.section.trim() || "Instalación",
           name: s.name.trim(),
-          quantity: s.qty,
+          quantity: s.unit === "global" ? 1 : s.qty,
           unit: s.unit,
           unit_price_clp: s.unitPrice,
           worker_unit_cost_clp: s.workerUnitCost ?? 0,
@@ -505,7 +551,9 @@ export class SupabaseRepository implements AppRepository {
       Pick<
         Project,
         | "clientId"
+        | "projectType"
         | "title"
+        | "quoteTitle"
         | "address"
         | "commune"
         | "status"
@@ -514,6 +562,10 @@ export class SupabaseRepository implements AppRepository {
         | "actualEndDate"
         | "workedDays"
         | "reservePct"
+        | "includeIva"
+        | "ivaPct"
+        | "quoteConditions"
+        | "measurements"
         | "defaultWorkerId"
         | "notes"
       >
@@ -522,7 +574,9 @@ export class SupabaseRepository implements AppRepository {
     const supabase = getSupabaseBrowserClient();
     const payload: Record<string, unknown> = {};
     if (patch.clientId !== undefined) payload.client_id = patch.clientId;
+    if (patch.projectType !== undefined) payload.project_type = patch.projectType;
     if (patch.title !== undefined) payload.title = patch.title.trim();
+    if (patch.quoteTitle !== undefined) payload.quote_title = patch.quoteTitle.trim();
     if (patch.address !== undefined) payload.address = patch.address.trim();
     if (patch.commune !== undefined) payload.commune = patch.commune.trim();
     if (patch.status !== undefined) payload.status = patch.status;
@@ -532,6 +586,11 @@ export class SupabaseRepository implements AppRepository {
     if (patch.actualEndDate !== undefined) payload.actual_end_date = patch.actualEndDate;
     if (patch.workedDays !== undefined) payload.worked_days = patch.workedDays;
     if (patch.reservePct !== undefined) payload.repair_reserve_pct = patch.reservePct;
+    if (patch.includeIva !== undefined) payload.include_iva = patch.includeIva;
+    if (patch.ivaPct !== undefined) payload.iva_pct = patch.ivaPct;
+    if (patch.quoteConditions !== undefined)
+      payload.quote_conditions = patch.quoteConditions;
+    if (patch.measurements !== undefined) payload.measurements = patch.measurements;
     if (patch.defaultWorkerId !== undefined)
       payload.default_worker_id = patch.defaultWorkerId;
     if (patch.notes !== undefined) payload.notes = patch.notes;
@@ -583,8 +642,9 @@ export class SupabaseRepository implements AppRepository {
         user_id: userId,
         project_id: projectId,
         catalog_id: input.catalogId ?? null,
+        section_name: input.section.trim() || "Instalación",
         name: input.name.trim(),
-        quantity: input.qty,
+        quantity: input.unit === "global" ? 1 : input.qty,
         unit: input.unit,
         unit_price_clp: input.unitPrice,
         worker_unit_cost_clp: input.workerUnitCost ?? 0,
@@ -606,9 +666,14 @@ export class SupabaseRepository implements AppRepository {
     const supabase = getSupabaseBrowserClient();
     const payload: Record<string, unknown> = {};
     if (patch.catalogId !== undefined) payload.catalog_id = patch.catalogId;
+    if (patch.section !== undefined)
+      payload.section_name = patch.section.trim() || "Instalación";
     if (patch.name !== undefined) payload.name = patch.name.trim();
     if (patch.qty !== undefined) payload.quantity = patch.qty;
-    if (patch.unit !== undefined) payload.unit = patch.unit;
+    if (patch.unit !== undefined) {
+      payload.unit = patch.unit;
+      if (patch.unit === "global") payload.quantity = 1;
+    }
     if (patch.unitPrice !== undefined) payload.unit_price_clp = patch.unitPrice;
     if (patch.workerUnitCost !== undefined)
       payload.worker_unit_cost_clp = patch.workerUnitCost;
@@ -911,13 +976,25 @@ export class SupabaseRepository implements AppRepository {
   async updateSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
     const supabase = getSupabaseBrowserClient();
     const userId = await this.requireUserId();
+    const payload: Record<string, unknown> = { user_id: userId };
+    if (patch.defaultReservePct !== undefined)
+      payload.default_reserve_pct = patch.defaultReservePct;
+    if (patch.currencyLocale !== undefined)
+      payload.currency_locale = patch.currencyLocale;
+    if (patch.contractorName !== undefined)
+      payload.contractor_name = patch.contractorName;
+    if (patch.defaultQuoteTitle !== undefined)
+      payload.default_quote_title = patch.defaultQuoteTitle;
+    if (patch.defaultQuoteConditions !== undefined)
+      payload.default_quote_conditions = patch.defaultQuoteConditions;
+    if (patch.quoteFooterSlogan !== undefined)
+      payload.quote_footer_slogan = patch.quoteFooterSlogan;
+    if (patch.defaultIvaPct !== undefined)
+      payload.default_iva_pct = patch.defaultIvaPct;
+
     const { data, error } = await supabase
       .from("app_settings")
-      .upsert({
-        user_id: userId,
-        default_reserve_pct: patch.defaultReservePct ?? 8,
-        currency_locale: patch.currencyLocale ?? "es-CL",
-      })
+      .upsert(payload)
       .select()
       .single();
 
@@ -926,6 +1003,13 @@ export class SupabaseRepository implements AppRepository {
     return {
       defaultReservePct: Number(row.default_reserve_pct),
       currencyLocale: row.currency_locale,
+      contractorName: row.contractor_name ?? "Luis Carrasco Fernandez",
+      defaultQuoteTitle: row.default_quote_title ?? DEFAULT_QUOTE_TITLE,
+      defaultQuoteConditions: Array.isArray(row.default_quote_conditions)
+        ? row.default_quote_conditions
+        : [...DEFAULT_QUOTE_CONDITIONS],
+      quoteFooterSlogan: row.quote_footer_slogan ?? "UN SERVICIO CONFIABLE!",
+      defaultIvaPct: Number(row.default_iva_pct ?? 19),
     };
   }
 }

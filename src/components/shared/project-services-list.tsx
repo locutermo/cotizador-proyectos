@@ -5,7 +5,12 @@ import { PencilSimple, Trash } from "@/components/icons";
 import { SERVICE_STATUS_META } from "@/components/shared/domain-meta";
 import { DataTable, type DataTableColumn } from "@/components/ui/data-table";
 import { StatusDot } from "@/components/ui/primitives";
-import { formatMoney, formatQty, serviceSubtotal } from "@/domain/finance";
+import {
+  formatMoney,
+  formatQty,
+  groupServicesBySection,
+  serviceSubtotal,
+} from "@/domain/finance";
 import type {
   ProjectService,
   ServiceCatalogItem,
@@ -32,6 +37,12 @@ export function ProjectServicesList({
     [catalog]
   );
 
+  const sections = React.useMemo(
+    () => groupServicesBySection(services),
+    [services]
+  );
+  const showSectionGroups = mode === "detailed" && sections.length > 1;
+
   const totalCharged = React.useMemo(
     () => services.reduce((acc, s) => acc + serviceSubtotal(s), 0),
     [services]
@@ -39,7 +50,10 @@ export function ProjectServicesList({
 
   const hasActions = mode === "detailed" && Boolean(onEdit || onDelete);
 
-  const columns: DataTableColumn<ProjectService>[] = [
+  const buildColumns = (
+    footerLabel?: string,
+    footerTotal?: number
+  ): DataTableColumn<ProjectService>[] => [
     {
       id: "service",
       header: "Servicio",
@@ -53,10 +67,9 @@ export function ProjectServicesList({
           ) : null}
         </>
       ),
-      footer:
-        mode === "detailed" ? (
-          <span className="font-medium">Total</span>
-        ) : undefined,
+      footer: footerLabel ? (
+        <span className="font-medium">{footerLabel}</span>
+      ) : undefined,
     },
     {
       id: "qty",
@@ -64,7 +77,8 @@ export function ProjectServicesList({
       align: "right",
       cellClassName:
         "tabular-nums text-[var(--muted-foreground)] whitespace-nowrap",
-      cell: (srv) => `${formatQty(srv.qty)} ${srv.unit}`,
+      cell: (srv) =>
+        srv.unit === "global" ? "Global" : `${formatQty(srv.qty)} ${srv.unit}`,
     },
     ...(mode === "detailed"
       ? ([
@@ -74,9 +88,16 @@ export function ProjectServicesList({
             align: "right",
             cellClassName: "tabular-nums",
             cell: (srv: ProjectService) => {
-              const cat = srv.catalogId ? catalogMap.get(srv.catalogId) : undefined;
+              if (srv.unit === "global") {
+                return <span className="text-[var(--muted-foreground)]">—</span>;
+              }
+              const cat = srv.catalogId
+                ? catalogMap.get(srv.catalogId)
+                : undefined;
               const diffRef = Boolean(
-                cat && cat.referencePrice > 0 && srv.unitPrice !== cat.referencePrice
+                cat &&
+                  cat.referencePrice > 0 &&
+                  srv.unitPrice !== cat.referencePrice
               );
               return (
                 <>
@@ -136,9 +157,9 @@ export function ProjectServicesList({
       cellClassName: "tabular-nums",
       cell: (srv) => formatMoney(serviceSubtotal(srv)),
       footer:
-        mode === "detailed" ? (
+        footerTotal !== undefined ? (
           <span className="tabular-nums font-semibold">
-            {formatMoney(totalCharged)}
+            {formatMoney(footerTotal)}
           </span>
         ) : undefined,
     },
@@ -180,10 +201,137 @@ export function ProjectServicesList({
       : []),
   ];
 
+  const renderMobileCard = (srv: ProjectService) => {
+    const meta = SERVICE_STATUS_META[srv.status];
+    const isGlobal = srv.unit === "global";
+    const cat = srv.catalogId ? catalogMap.get(srv.catalogId) : undefined;
+    const diffRef = Boolean(
+      !isGlobal &&
+        cat &&
+        cat.referencePrice > 0 &&
+        srv.unitPrice !== cat.referencePrice
+    );
+    return (
+      <div className="space-y-1.5">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-[13px] font-medium">{srv.name}</div>
+            <div className="text-xs text-[var(--muted-foreground)] tabular-nums mt-0.5">
+              {isGlobal
+                ? "Precio global"
+                : `${formatQty(srv.qty)} ${srv.unit}${
+                    mode === "detailed"
+                      ? ` × ${formatMoney(srv.unitPrice)}${
+                          diffRef && cat
+                            ? ` (ref. ${formatMoney(cat.referencePrice)})`
+                            : ""
+                        }`
+                      : ""
+                  }`}
+            </div>
+          </div>
+          <div className="text-[13px] font-semibold tabular-nums shrink-0">
+            {formatMoney(serviceSubtotal(srv))}
+          </div>
+        </div>
+
+        {mode === "detailed" && srv.note ? (
+          <div className="text-xs text-[var(--muted-foreground)]">
+            {srv.note}
+          </div>
+        ) : null}
+
+        <div className="flex items-center justify-between gap-2 pt-0.5">
+          <div className="flex items-center gap-2 min-w-0">
+            {onCycleStatus ? (
+              <button
+                type="button"
+                onClick={() => onCycleStatus(srv.id, srv.status)}
+                className="px-2 py-1 -ml-2 rounded hover:bg-[var(--surface-hover)] cursor-pointer"
+              >
+                <StatusDot label={meta.label} color={meta.color} />
+              </button>
+            ) : (
+              <StatusDot label={meta.label} color={meta.color} />
+            )}
+            {mode === "detailed" && srv.workerUnitCost > 0 ? (
+              <span className="text-xs text-[var(--muted-foreground)] tabular-nums truncate">
+                Maestro {formatMoney(srv.workerUnitCost)}
+                {isGlobal ? "" : `/${srv.unit}`}
+              </span>
+            ) : null}
+          </div>
+
+          {hasActions ? (
+            <div className="inline-flex items-center gap-0.5 -mr-1.5 shrink-0">
+              {onEdit ? (
+                <button
+                  type="button"
+                  aria-label="Editar servicio"
+                  onClick={() => onEdit(srv)}
+                  className="w-8 h-8 rounded-md inline-flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-hover)] cursor-pointer"
+                >
+                  <PencilSimple size={14} />
+                </button>
+              ) : null}
+              {onDelete ? (
+                <button
+                  type="button"
+                  aria-label="Eliminar servicio"
+                  onClick={() => onDelete(srv)}
+                  className="w-8 h-8 rounded-md inline-flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--error)] hover:bg-[var(--surface-hover)] cursor-pointer"
+                >
+                  <Trash size={14} />
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      </div>
+    );
+  };
+
+  if (showSectionGroups) {
+    return (
+      <div className="divide-y divide-[var(--border)]">
+        {sections.map((sec) => (
+          <div key={sec.section}>
+            <div className="px-4 py-2 bg-[var(--sidebar)]/70 border-b border-[var(--border)] flex items-center justify-between gap-2 text-xs">
+              <span className="font-semibold uppercase tracking-wide text-[var(--foreground)]">
+                {sec.section}
+              </span>
+              <span className="tabular-nums text-[var(--muted-foreground)]">
+                Sub-total{" "}
+                <span className="font-semibold text-[var(--foreground)]">
+                  {formatMoney(sec.subtotal)}
+                </span>
+              </span>
+            </div>
+            <DataTable
+              data={sec.services}
+              columns={buildColumns()}
+              keyExtractor={(s) => s.id}
+              renderMobileCard={renderMobileCard}
+            />
+          </div>
+        ))}
+        <div className="px-4 py-3 bg-[var(--sidebar)]/40 flex items-center justify-between text-[13px]">
+          <span className="font-semibold">Total servicios (neto)</span>
+          <span className="tabular-nums font-semibold">
+            {formatMoney(totalCharged)}
+          </span>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <DataTable
       data={services}
-      columns={columns}
+      columns={buildColumns(
+        mode === "detailed" ? "Total" : undefined,
+        mode === "detailed" ? totalCharged : undefined
+      )}
       keyExtractor={(s) => s.id}
       compact={mode === "compact"}
       emptyText="Sin servicios"
@@ -197,87 +345,7 @@ export function ProjectServicesList({
           </div>
         ) : undefined
       }
-      renderMobileCard={(srv) => {
-        const meta = SERVICE_STATUS_META[srv.status];
-        const cat = srv.catalogId ? catalogMap.get(srv.catalogId) : undefined;
-        const diffRef = Boolean(
-          cat && cat.referencePrice > 0 && srv.unitPrice !== cat.referencePrice
-        );
-        return (
-          <div className="space-y-1.5">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <div className="text-[13px] font-medium">{srv.name}</div>
-                <div className="text-xs text-[var(--muted-foreground)] tabular-nums mt-0.5">
-                  {formatQty(srv.qty)} {srv.unit}
-                  {mode === "detailed"
-                    ? ` × ${formatMoney(srv.unitPrice)}${
-                        diffRef && cat
-                          ? ` (ref. ${formatMoney(cat.referencePrice)})`
-                          : ""
-                      }`
-                    : ""}
-                </div>
-              </div>
-              <div className="text-[13px] font-semibold tabular-nums shrink-0">
-                {formatMoney(serviceSubtotal(srv))}
-              </div>
-            </div>
-
-            {mode === "detailed" && srv.note ? (
-              <div className="text-xs text-[var(--muted-foreground)]">
-                {srv.note}
-              </div>
-            ) : null}
-
-            <div className="flex items-center justify-between gap-2 pt-0.5">
-              <div className="flex items-center gap-2 min-w-0">
-                {onCycleStatus ? (
-                  <button
-                    type="button"
-                    onClick={() => onCycleStatus(srv.id, srv.status)}
-                    className="px-2 py-1 -ml-2 rounded hover:bg-[var(--surface-hover)] cursor-pointer"
-                  >
-                    <StatusDot label={meta.label} color={meta.color} />
-                  </button>
-                ) : (
-                  <StatusDot label={meta.label} color={meta.color} />
-                )}
-                {mode === "detailed" && srv.workerUnitCost > 0 ? (
-                  <span className="text-xs text-[var(--muted-foreground)] tabular-nums truncate">
-                    Maestro {formatMoney(srv.workerUnitCost)}/{srv.unit}
-                  </span>
-                ) : null}
-              </div>
-
-              {hasActions ? (
-                <div className="inline-flex items-center gap-0.5 -mr-1.5 shrink-0">
-                  {onEdit ? (
-                    <button
-                      type="button"
-                      aria-label="Editar servicio"
-                      onClick={() => onEdit(srv)}
-                      className="w-8 h-8 rounded-md inline-flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-hover)] cursor-pointer"
-                    >
-                      <PencilSimple size={14} />
-                    </button>
-                  ) : null}
-                  {onDelete ? (
-                    <button
-                      type="button"
-                      aria-label="Eliminar servicio"
-                      onClick={() => onDelete(srv)}
-                      className="w-8 h-8 rounded-md inline-flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--error)] hover:bg-[var(--surface-hover)] cursor-pointer"
-                    >
-                      <Trash size={14} />
-                    </button>
-                  ) : null}
-                </div>
-              ) : null}
-            </div>
-          </div>
-        );
-      }}
+      renderMobileCard={renderMobileCard}
     />
   );
 }

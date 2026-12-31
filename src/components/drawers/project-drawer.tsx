@@ -5,13 +5,16 @@ import { useRouter } from "next/navigation";
 import { Plus, X } from "@/components/icons";
 import {
   COMMUNE_COMBOBOX_OPTIONS,
+  DEFAULT_QUOTE_SECTIONS,
+  PROJECT_TYPE_LABELS,
   SERVICE_UNITS,
 } from "@/components/shared/domain-meta";
 import { Button } from "@/components/ui/button";
 import { Combobox, type ComboboxOption } from "@/components/ui/combobox";
 import { Drawer } from "@/components/ui/drawer";
 import { MoneyInput } from "@/components/ui/money-input";
-import { Field, TextInput } from "@/components/ui/primitives";
+import { Field, SegmentedControl, TextInput } from "@/components/ui/primitives";
+import { Select } from "@/components/ui/select";
 import { useApp, type PendingProjectDraft } from "@/contexts/app-context";
 import {
   daysBetween,
@@ -19,12 +22,14 @@ import {
   serviceEstimatedLabor,
   serviceSubtotal,
 } from "@/domain/finance";
+import type { ProjectType } from "@/domain/types";
 import { addDaysIsoDate, todayIsoDate } from "@/lib/utils";
 import { extractFieldErrors, projectInputSchema } from "@/lib/validation";
 
 interface DraftServiceRow {
   rowKey: string;
   catalogId: string | null;
+  section: string;
   name: string;
   qty: number;
   qtyInput: string;
@@ -59,12 +64,22 @@ export function ProjectDrawer() {
     if (editingProject) {
       return {
         clientId: editingProject.clientId,
+        projectType: editingProject.projectType,
         title: editingProject.title,
+        quoteTitle:
+          editingProject.quoteTitle || snapshot.settings.defaultQuoteTitle,
         address: editingProject.address,
         commune: editingProject.commune,
         startDate: editingProject.startDate,
         estimatedEndDate: editingProject.estimatedEndDate,
         reservePct: editingProject.reservePct,
+        includeIva: editingProject.includeIva,
+        ivaPct: editingProject.ivaPct || snapshot.settings.defaultIvaPct,
+        conditionsText: (
+          editingProject.quoteConditions.length > 0
+            ? editingProject.quoteConditions
+            : snapshot.settings.defaultQuoteConditions
+        ).join("\n"),
         advancePayment: 0,
         notes: editingProject.notes,
         services: [] as DraftServiceRow[],
@@ -72,19 +87,30 @@ export function ProjectDrawer() {
     }
 
     if (pendingProjectDraft) {
+      const sc = snapshot.clients.find(
+        (c) => c.id === pendingProjectDraft.clientId
+      );
       return {
         clientId: pendingProjectDraft.clientId,
+        projectType: (sc?.kind === "contratista"
+          ? "subcontrato"
+          : "directo") as ProjectType,
         title: pendingProjectDraft.title,
+        quoteTitle: snapshot.settings.defaultQuoteTitle,
         address: pendingProjectDraft.address,
         commune: pendingProjectDraft.commune,
         startDate: pendingProjectDraft.startDate,
         estimatedEndDate: pendingProjectDraft.estimatedEndDate,
         reservePct: pendingProjectDraft.reservePct,
+        includeIva: false,
+        ivaPct: snapshot.settings.defaultIvaPct,
+        conditionsText: snapshot.settings.defaultQuoteConditions.join("\n"),
         advancePayment: pendingProjectDraft.advancePayment,
         notes: "",
         services: pendingProjectDraft.services.map((s, idx) => ({
           rowKey: `restored-${idx}`,
           catalogId: s.catalogId,
+          section: s.section || "Instalación",
           name: s.name,
           qty: s.qty,
           qtyInput: String(s.qty),
@@ -104,18 +130,24 @@ export function ProjectDrawer() {
 
     return {
       clientId: defaultClientId,
+      projectType: (isContractor ? "subcontrato" : "directo") as ProjectType,
       title: "",
+      quoteTitle: snapshot.settings.defaultQuoteTitle,
       address: isContractor ? "" : sc?.address ?? "",
       commune: isContractor ? "" : sc?.commune ?? "",
       startDate: start,
       estimatedEndDate: addDaysIsoDate(start, 4),
       reservePct: snapshot.settings.defaultReservePct,
+      includeIva: false,
+      ivaPct: snapshot.settings.defaultIvaPct,
+      conditionsText: snapshot.settings.defaultQuoteConditions.join("\n"),
       advancePayment: 0,
       notes: "",
       services: [
         {
           rowKey: "row-0",
           catalogId: firstCat?.id ?? null,
+          section: firstCat?.defaultSection ?? "Instalación",
           name: firstCat?.name ?? "",
           qty: 1,
           qtyInput: "1",
@@ -132,11 +164,17 @@ export function ProjectDrawer() {
     drawer?.clientId,
     snapshot.clients,
     snapshot.catalog,
-    snapshot.settings.defaultReservePct,
+    snapshot.settings,
   ]);
 
   const [clientId, setClientId] = React.useState(() => initialState.clientId);
+  const [projectType, setProjectType] = React.useState<ProjectType>(
+    () => initialState.projectType
+  );
   const [title, setTitle] = React.useState(() => initialState.title);
+  const [quoteTitle, setQuoteTitle] = React.useState(
+    () => initialState.quoteTitle
+  );
   const [address, setAddress] = React.useState(() => initialState.address);
   const [commune, setCommune] = React.useState(() => initialState.commune);
   const [startDate, setStartDate] = React.useState(() => initialState.startDate);
@@ -145,6 +183,13 @@ export function ProjectDrawer() {
   );
   const [reservePct, setReservePct] = React.useState(
     () => initialState.reservePct
+  );
+  const [includeIva, setIncludeIva] = React.useState(
+    () => initialState.includeIva
+  );
+  const [ivaPct] = React.useState(() => initialState.ivaPct);
+  const [conditionsText, setConditionsText] = React.useState(
+    () => initialState.conditionsText
   );
   const [advancePayment, setAdvancePayment] = React.useState(
     () => initialState.advancePayment
@@ -181,15 +226,24 @@ export function ProjectDrawer() {
       snapshot.catalog.map((c) => ({
         id: c.id,
         label: c.name,
-        sub: c.referencePrice ? `${formatMoney(c.referencePrice)}/${c.unit}` : c.unit,
+        sub:
+          c.unit === "global"
+            ? c.referencePrice
+              ? `${formatMoney(c.referencePrice)} global`
+              : "global"
+            : c.referencePrice
+              ? `${formatMoney(c.referencePrice)}/${c.unit}`
+              : c.unit,
       })),
     [snapshot.catalog]
   );
 
-  const total = services.reduce((acc, s) => acc + serviceSubtotal(s), 0);
+  const subtotalNet = services.reduce((acc, s) => acc + serviceSubtotal(s), 0);
+  const ivaAmount = includeIva ? Math.round(subtotalNet * (ivaPct / 100)) : 0;
+  const total = subtotalNet + ivaAmount;
   const laborEst = services.reduce((acc, s) => acc + serviceEstimatedLabor(s), 0);
-  const reserve = Math.round(total * ((reservePct || 0) / 100));
-  const estNet = total - laborEst - reserve;
+  const reserve = Math.round(subtotalNet * ((reservePct || 0) / 100));
+  const estNet = subtotalNet - laborEst - reserve;
   const days = daysBetween(startDate, estimatedEndDate);
 
   const stashDraftForClientCreation = (prefillName: string) => {
@@ -205,6 +259,7 @@ export function ProjectDrawer() {
       advancePayment,
       services: services.map((s) => ({
         catalogId: s.catalogId,
+        section: s.section,
         name: s.name,
         qty: s.qty,
         unit: s.unit,
@@ -222,13 +277,12 @@ export function ProjectDrawer() {
 
   const handleSelectClient = (nextId: string) => {
     setClientId(nextId);
-    if (!isEditing) {
-      const nextClient = snapshot.clients.find((c) => c.id === nextId);
-      if (nextClient) {
-        const isContractor = nextClient.kind === "contratista";
-        setAddress(isContractor ? "" : nextClient.address);
-        setCommune(isContractor ? "" : nextClient.commune);
-      }
+    const nextClient = snapshot.clients.find((c) => c.id === nextId);
+    if (nextClient && !isEditing) {
+      const isContractor = nextClient.kind === "contratista";
+      setProjectType(isContractor ? "subcontrato" : "directo");
+      setAddress(isContractor ? "" : nextClient.address);
+      setCommune(isContractor ? "" : nextClient.commune);
     }
     setErrors((prev) => ({ ...prev, clientId: "" }));
   };
@@ -248,19 +302,29 @@ export function ProjectDrawer() {
           ? {
               ...row,
               catalogId: cat.id,
+              section: cat.defaultSection ?? row.section,
               name: cat.name,
               unit: cat.unit,
+              qty: cat.unit === "global" ? 1 : row.qty,
+              qtyInput: cat.unit === "global" ? "1" : row.qtyInput,
               unitPrice: cat.referencePrice,
-              workerUnitCost: row.workerUnitCost > 0 ? cat.referenceWorkerCost : 0,
+              workerUnitCost:
+                row.workerUnitCost > 0 ? cat.referenceWorkerCost : 0,
             }
           : row
       )
     );
   };
 
-  const handleCreateService = async (index: number, name: string, unit: string) => {
+  const handleCreateService = async (
+    index: number,
+    name: string,
+    unit: string
+  ) => {
+    const currentSection = services[index]?.section || "Instalación";
     const created = await createCatalogItem({
       name,
+      defaultSection: currentSection,
       unit,
       referencePrice: 0,
       referenceWorkerCost: 0,
@@ -268,8 +332,11 @@ export function ProjectDrawer() {
     const rowKey = services[index]?.rowKey;
     updateRow(index, {
       catalogId: created.id,
+      section: created.defaultSection ?? currentSection,
       name: created.name,
       unit: created.unit,
+      qty: created.unit === "global" ? 1 : 1,
+      qtyInput: "1",
       unitPrice: 0,
       workerUnitCost: 0,
     });
@@ -280,6 +347,8 @@ export function ProjectDrawer() {
   };
 
   const handleAddRow = () => {
+    const lastSection =
+      services[services.length - 1]?.section || "Instalación";
     const usedIds = new Set(services.map((s) => s.catalogId));
     const nextCat =
       snapshot.catalog.find((c) => !usedIds.has(c.id)) ?? snapshot.catalog[0];
@@ -288,6 +357,7 @@ export function ProjectDrawer() {
       {
         rowKey: `row-${prev.length}-${Date.now()}`,
         catalogId: nextCat?.id ?? null,
+        section: nextCat?.defaultSection ?? lastSection,
         name: nextCat?.name ?? "",
         qty: 1,
         qtyInput: "1",
@@ -303,7 +373,15 @@ export function ProjectDrawer() {
     setServices((prev) => prev.filter((_, idx) => idx !== index));
   };
 
+  const parseConditions = () =>
+    conditionsText
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
+
   const handleSave = async () => {
+    const parsedConditions = projectType === "directo" ? parseConditions() : [];
+
     if (editingProject) {
       const nextErrors: Record<string, string> = {};
       if (!clientId) nextErrors.clientId = "Selecciona un cliente";
@@ -318,12 +396,17 @@ export function ProjectDrawer() {
       try {
         await updateProject(editingProject.id, {
           clientId,
+          projectType,
           title,
+          quoteTitle,
           address,
           commune,
           startDate,
           estimatedEndDate,
           reservePct: Math.max(0, Math.min(50, reservePct || 0)),
+          includeIva,
+          ivaPct,
+          quoteConditions: parsedConditions,
           notes,
         });
         closeDrawer();
@@ -336,18 +419,25 @@ export function ProjectDrawer() {
 
     const parsed = projectInputSchema.safeParse({
       clientId,
+      projectType,
       title,
+      quoteTitle,
       address,
       commune,
       startDate,
       estimatedEndDate,
       reservePct,
+      includeIva,
+      ivaPct,
+      quoteConditions: parsedConditions,
+      measurements: [],
       advancePayment,
       notes,
       services: services.map((s) => ({
         catalogId: s.catalogId,
+        section: s.section,
         name: s.name,
-        qty: s.qty,
+        qty: s.unit === "global" ? 1 : s.qty,
         unit: s.unit,
         unitPrice: s.unitPrice,
         workerUnitCost: s.workerUnitCost,
@@ -380,12 +470,14 @@ export function ProjectDrawer() {
       open={isOpen}
       title={isEditing ? "Editar proyecto" : "Nuevo proyecto"}
       onClose={closeDrawer}
-      widthClass={isEditing ? "max-w-[540px]" : "max-w-[700px]"}
+      widthClass={isEditing ? "max-w-[560px]" : "max-w-[740px]"}
       summary={
         isEditing ? undefined : (
           <div className="flex items-baseline gap-4 flex-wrap">
             <div>
-              <div className="text-xs text-[var(--muted-foreground)]">Total</div>
+              <div className="text-xs text-[var(--muted-foreground)]">
+                {includeIva ? `Total (+ IVA ${ivaPct}%)` : `Total (sin IVA)`}
+              </div>
               <div className="text-base font-semibold tabular-nums">
                 {formatMoney(total)}
               </div>
@@ -401,8 +493,12 @@ export function ProjectDrawer() {
               </div>
             )}
             <div className="hidden sm:block">
-              <div className="text-xs text-[var(--muted-foreground)]">Reserva</div>
-              <div className="text-[13px] tabular-nums">{formatMoney(reserve)}</div>
+              <div className="text-xs text-[var(--muted-foreground)]">
+                Reserva
+              </div>
+              <div className="text-[13px] tabular-nums">
+                {formatMoney(reserve)}
+              </div>
             </div>
             <div className="hidden sm:block">
               <div className="text-xs text-[var(--muted-foreground)]">
@@ -413,7 +509,9 @@ export function ProjectDrawer() {
                 style={laborEst > 0 ? { color: "var(--success)" } : undefined}
               >
                 {formatMoney(
-                  laborEst > 0 ? estNet : Math.max(0, total - (advancePayment || 0))
+                  laborEst > 0
+                    ? estNet
+                    : Math.max(0, total - (advancePayment || 0))
                 )}
               </div>
             </div>
@@ -431,10 +529,20 @@ export function ProjectDrawer() {
         </>
       }
     >
-      {/* Cliente */}
-      <div className="space-y-2.5">
-        <div className="text-xs font-semibold text-[var(--muted-foreground)]">
-          Cliente
+      {/* Cliente y Modalidad */}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-xs font-semibold text-[var(--muted-foreground)]">
+            Cliente y modalidad
+          </div>
+          <SegmentedControl
+            value={projectType}
+            onChange={setProjectType}
+            options={[
+              { value: "directo", label: PROJECT_TYPE_LABELS.directo },
+              { value: "subcontrato", label: PROJECT_TYPE_LABELS.subcontrato },
+            ]}
+          />
         </div>
         <Combobox
           id="pj-client"
@@ -453,6 +561,7 @@ export function ProjectDrawer() {
         ) : null}
         {selectedClient && (
           <div className="text-xs text-[var(--muted-foreground)]">
+            {selectedClient.rut ? `RUT ${selectedClient.rut} · ` : ""}
             {selectedClient.phone}
             {selectedClient.email ? ` · ${selectedClient.email}` : ""}
           </div>
@@ -471,7 +580,7 @@ export function ProjectDrawer() {
             autoFocus
             value={title}
             invalid={Boolean(errors.title)}
-            placeholder="Remodelación dormitorio principal"
+            placeholder="Instalación pisos primer y segundo piso"
             onChange={(e) => {
               setTitle(e.target.value);
               setErrors((prev) => ({ ...prev, title: "" }));
@@ -531,56 +640,90 @@ export function ProjectDrawer() {
         </div>
 
         {isEditing ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-            <Field id="pj-reserve-edit" label="Reserva para arreglos">
-              <div className="relative">
+          <div className="space-y-3 pt-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Field id="pj-reserve-edit" label="Reserva para arreglos">
+                <div className="relative">
+                  <TextInput
+                    id="pj-reserve-edit"
+                    type="number"
+                    min={0}
+                    max={50}
+                    value={reservePct}
+                    onChange={(e) =>
+                      setReservePct(Number(e.target.value) || 0)
+                    }
+                    className="tabular-nums pr-8"
+                  />
+                  <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-[var(--muted-foreground)]">
+                    %
+                  </span>
+                </div>
+              </Field>
+              <Field id="pj-notes-edit" label="Notas internas" optional>
                 <TextInput
-                  id="pj-reserve-edit"
-                  type="number"
-                  min={0}
-                  max={50}
-                  value={reservePct}
-                  onChange={(e) => setReservePct(Number(e.target.value) || 0)}
-                  className="tabular-nums pr-8"
+                  id="pj-notes-edit"
+                  value={notes}
+                  placeholder="Horario de acceso, observaciones..."
+                  onChange={(e) => setNotes(e.target.value)}
                 />
-                <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-[var(--muted-foreground)]">
-                  %
-                </span>
-              </div>
-            </Field>
-            <Field id="pj-notes-edit" label="Notas" optional>
-              <TextInput
-                id="pj-notes-edit"
-                value={notes}
-                placeholder="Horario de acceso, observaciones..."
-                onChange={(e) => setNotes(e.target.value)}
-              />
-            </Field>
+              </Field>
+            </div>
+
+            {projectType === "directo" ? (
+              <>
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--border)]">
+                  <span className="text-xs font-medium">Impuesto en presupuesto</span>
+                  <SegmentedControl
+                    value={includeIva ? "con_iva" : "sin_iva"}
+                    onChange={(v) => setIncludeIva(v === "con_iva")}
+                    options={[
+                      { value: "sin_iva", label: `Sin IVA (${ivaPct}%)` },
+                      { value: "con_iva", label: `+ IVA (${ivaPct}%)` },
+                    ]}
+                  />
+                </div>
+                <Field id="pj-qtitle-edit" label="Encabezado del presupuesto">
+                  <TextInput
+                    id="pj-qtitle-edit"
+                    value={quoteTitle}
+                    onChange={(e) => setQuoteTitle(e.target.value)}
+                  />
+                </Field>
+                <Field
+                  id="pj-conds-edit"
+                  label="Condiciones del presupuesto"
+                  hint="Una condición por línea"
+                >
+                  <textarea
+                    id="pj-conds-edit"
+                    rows={3}
+                    value={conditionsText}
+                    onChange={(e) => setConditionsText(e.target.value)}
+                    className="w-full p-2.5 rounded-md border border-[var(--input-border)] bg-[var(--input-bg)] text-[var(--foreground)] text-base sm:text-[13px] focus:outline-none focus:border-[var(--brand)] focus:ring-2 focus:ring-[var(--brand-soft)]"
+                  />
+                </Field>
+              </>
+            ) : null}
           </div>
         ) : null}
       </div>
 
-      {/* Servicios & Cobro (solo al crear; en edición se gestionan dentro del proyecto) */}
+      {/* Servicios & Cobro (solo al crear) */}
       {!isEditing ? (
         <>
           <div className="space-y-3 pt-5 border-t border-[var(--border)]">
             <div className="flex items-baseline justify-between gap-2 flex-wrap">
               <span className="text-xs font-semibold text-[var(--muted-foreground)]">
-                Servicios
+                Servicios y partidas
               </span>
               <span className="text-xs text-[var(--muted-foreground)]">
-                Escribe para buscar o crear uno nuevo
+                Agrupa por sección y edita precios unitarios o globales
               </span>
-            </div>
-
-            <div className="hidden sm:grid grid-cols-12 gap-2 text-xs text-[var(--muted-foreground)] px-3">
-              <div className="col-span-4">Servicio</div>
-              <div className="col-span-2">Cantidad</div>
-              <div className="col-span-3">Cobro unit.</div>
-              <div className="col-span-2 text-right">Subtotal</div>
             </div>
 
             {services.map((row, idx) => {
+              const isGlobal = row.unit === "global";
               const cat = row.catalogId
                 ? snapshot.catalog.find((c) => c.id === row.catalogId)
                 : undefined;
@@ -595,9 +738,44 @@ export function ProjectDrawer() {
                   key={row.rowKey}
                   className="rounded-md border border-[var(--border)] p-3 space-y-2.5"
                 >
+                  {/* Section & Delete row */}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="w-48">
+                      <Select
+                        compact
+                        aria-label="Sección"
+                        value={row.section}
+                        onChange={(e) =>
+                          updateRow(idx, { section: e.target.value })
+                        }
+                      >
+                        {DEFAULT_QUOTE_SECTIONS.map((sec) => (
+                          <option key={sec} value={sec}>
+                            {sec}
+                          </option>
+                        ))}
+                        {!DEFAULT_QUOTE_SECTIONS.includes(row.section) &&
+                        row.section ? (
+                          <option value={row.section}>{row.section}</option>
+                        ) : null}
+                      </Select>
+                    </div>
+                    {services.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveRow(idx)}
+                        aria-label="Quitar servicio"
+                        className="w-8 h-8 rounded-md flex items-center justify-center text-[var(--muted-foreground)] hover:bg-[var(--surface-hover)] hover:text-[var(--foreground)] cursor-pointer"
+                      >
+                        <X size={15} />
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Service, Qty, Unit Price, Subtotal */}
                   <div className="grid grid-cols-12 gap-2 items-start">
-                    <div className="col-span-10 sm:col-span-4">
-                      <label className="block sm:hidden text-xs font-medium mb-1.5">
+                    <div className="col-span-12 sm:col-span-5">
+                      <label className="block text-xs text-[var(--muted-foreground)] mb-1">
                         Servicio
                       </label>
                       <Combobox
@@ -617,54 +795,47 @@ export function ProjectDrawer() {
                       />
                     </div>
 
-                    <div className="col-span-2 sm:col-span-1 sm:order-last pt-6 sm:pt-0 h-10 sm:h-9 flex items-center justify-end">
-                      {services.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveRow(idx)}
-                          aria-label="Quitar servicio"
-                          className="w-9 h-9 sm:w-8 sm:h-8 rounded-md flex items-center justify-center text-[var(--muted-foreground)] hover:bg-[var(--surface-hover)] hover:text-[var(--foreground)] cursor-pointer"
-                        >
-                          <X size={15} />
-                        </button>
+                    <div className="col-span-5 sm:col-span-2">
+                      <label className="block text-xs text-[var(--muted-foreground)] mb-1">
+                        {isGlobal ? "Modalidad" : "Cantidad"}
+                      </label>
+                      {isGlobal ? (
+                        <div className="h-10 sm:h-9 px-2.5 rounded-md border border-[var(--border)] bg-[var(--sidebar)]/60 flex items-center text-xs text-[var(--muted-foreground)]">
+                          Global
+                        </div>
+                      ) : (
+                        <div className="relative">
+                          <TextInput
+                            inputMode="decimal"
+                            aria-label="Cantidad"
+                            value={row.qtyInput}
+                            onChange={(e) => {
+                              const raw = e.target.value;
+                              const numVal =
+                                parseFloat(
+                                  raw.replace(/\s/g, "").replace(",", ".")
+                                ) || 0;
+                              updateRow(idx, { qtyInput: raw, qty: numVal });
+                            }}
+                            className="tabular-nums pr-11"
+                          />
+                          <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-[var(--muted-foreground)]">
+                            {row.unit}
+                          </span>
+                        </div>
                       )}
                     </div>
 
-                    <div className="col-span-5 sm:col-span-2">
-                      <label className="block sm:hidden text-xs font-medium mb-1.5">
-                        Cantidad
-                      </label>
-                      <div className="relative">
-                        <TextInput
-                          inputMode="decimal"
-                          aria-label="Cantidad"
-                          value={row.qtyInput}
-                          onChange={(e) => {
-                            const raw = e.target.value;
-                            const numVal =
-                              parseFloat(
-                                raw.replace(/\./g, "").replace(",", ".")
-                              ) || 0;
-                            updateRow(idx, { qtyInput: raw, qty: numVal });
-                          }}
-                          className="tabular-nums pr-11"
-                        />
-                        <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-[var(--muted-foreground)]">
-                          {row.unit}
-                        </span>
-                      </div>
-                    </div>
-
                     <div className="col-span-7 sm:col-span-3">
-                      <label className="block sm:hidden text-xs font-medium mb-1.5">
-                        Cobro unit.
+                      <label className="block text-xs text-[var(--muted-foreground)] mb-1">
+                        {isGlobal ? "Monto global" : "Cobro unit."}
                       </label>
                       <MoneyInput
                         ref={(el) => {
                           priceInputRefs.current[row.rowKey] = el;
                         }}
                         value={row.unitPrice}
-                        ariaLabel="Cobro unitario"
+                        ariaLabel={isGlobal ? "Monto global" : "Cobro unitario"}
                         invalid={Boolean(errors.total) && idx === 0}
                         onChange={(amt) => {
                           updateRow(idx, { unitPrice: amt });
@@ -687,22 +858,27 @@ export function ProjectDrawer() {
                       )}
                     </div>
 
-                    <div className="col-span-12 sm:col-span-2 flex items-center justify-between sm:justify-end sm:h-9 pt-1 sm:pt-0 border-t border-[var(--border)] sm:border-0">
-                      <span className="text-xs text-[var(--muted-foreground)] sm:hidden">
+                    <div className="col-span-12 sm:col-span-2 flex items-center justify-between sm:flex-col sm:items-end sm:justify-start pt-1 sm:pt-0 border-t border-[var(--border)] sm:border-0">
+                      <span className="text-xs text-[var(--muted-foreground)] sm:mb-1">
                         Subtotal
                       </span>
-                      <div className="tabular-nums text-[13px] font-medium">
+                      <div className="tabular-nums text-[13px] font-medium sm:h-9 sm:flex sm:items-center">
                         {formatMoney(serviceSubtotal(row))}
                       </div>
                     </div>
                   </div>
 
+                  {/* Optional Worker Cost + Note */}
                   <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
                     <div className="sm:col-span-5">
                       <MoneyInput
                         value={row.workerUnitCost}
-                        ariaLabel="Pago maestro por unidad"
-                        placeholder={`Pago maestro / ${row.unit} (opcional)`}
+                        ariaLabel="Pago maestro"
+                        placeholder={
+                          isGlobal
+                            ? "Pago maestro total (opcional)"
+                            : `Pago maestro / ${row.unit} (opcional)`
+                        }
                         onChange={(amt) =>
                           updateRow(idx, { workerUnitCost: amt })
                         }
@@ -721,8 +897,8 @@ export function ProjectDrawer() {
                             }
                             className="underline hover:text-[var(--foreground)] cursor-pointer"
                           >
-                            usar ref. {formatMoney(cat.referenceWorkerCost)}/
-                            {row.unit}
+                            usar ref. {formatMoney(cat.referenceWorkerCost)}
+                            {isGlobal ? "" : `/${row.unit}`}
                           </button>
                         </div>
                       ) : row.workerUnitCost > 0 ? (
@@ -757,9 +933,22 @@ export function ProjectDrawer() {
           </div>
 
           <div className="space-y-3 pt-5 border-t border-[var(--border)]">
-            <div className="text-xs font-semibold text-[var(--muted-foreground)]">
-              Cobro
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-[var(--muted-foreground)]">
+                Cobro y condiciones
+              </span>
+              {projectType === "directo" ? (
+                <SegmentedControl
+                  value={includeIva ? "con_iva" : "sin_iva"}
+                  onChange={(v) => setIncludeIva(v === "con_iva")}
+                  options={[
+                    { value: "sin_iva", label: `Sin IVA (${ivaPct}%)` },
+                    { value: "con_iva", label: `+ IVA (${ivaPct}%)` },
+                  ]}
+                />
+              ) : null}
             </div>
+
             <div className="grid grid-cols-2 gap-3">
               <Field id="pj-reserve" label="Reserva para arreglos">
                 <div className="relative">
@@ -788,6 +977,22 @@ export function ProjectDrawer() {
                 />
               </Field>
             </div>
+
+            {projectType === "directo" ? (
+              <Field
+                id="pj-conditions"
+                label="Condiciones del presupuesto"
+                hint="Una condición por línea"
+              >
+                <textarea
+                  id="pj-conditions"
+                  rows={2}
+                  value={conditionsText}
+                  onChange={(e) => setConditionsText(e.target.value)}
+                  className="w-full p-2.5 rounded-md border border-[var(--input-border)] bg-[var(--input-bg)] text-[var(--foreground)] text-base sm:text-[13px] focus:outline-none focus:border-[var(--brand)] focus:ring-2 focus:ring-[var(--brand-soft)]"
+                />
+              </Field>
+            ) : null}
           </div>
         </>
       ) : null}

@@ -133,6 +133,9 @@ export default function ClienteDetailPage() {
         }
         meta={
           <>
+            {client.rut ? (
+              <span className="tabular-nums">RUT {client.rut}</span>
+            ) : null}
             <span className="inline-flex items-center gap-1.5">
               <Phone size={14} />
               {client.phone}

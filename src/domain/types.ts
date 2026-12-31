@@ -1,5 +1,7 @@
 export type ClientType = "particular" | "contratista";
 
+export type ProjectType = "directo" | "subcontrato";
+
 export type ProjectStatus =
   | "cotizado"
   | "en_curso"
@@ -44,6 +46,11 @@ export type ArchivedEntityKind =
 export interface AppSettings {
   defaultReservePct: number;
   currencyLocale: string;
+  contractorName: string;
+  defaultQuoteTitle: string;
+  defaultQuoteConditions: string[];
+  quoteFooterSlogan: string;
+  defaultIvaPct: number;
 }
 
 export interface Client {
@@ -51,6 +58,7 @@ export interface Client {
   code: string;
   kind: ClientType;
   fullName: string;
+  rut?: string;
   phone: string;
   email: string;
   address: string;
@@ -63,6 +71,7 @@ export interface Client {
 export interface ServiceCatalogItem {
   id: string;
   name: string;
+  defaultSection?: string;
   unit: ServiceUnit | string;
   referencePrice: number;
   referenceWorkerCost: number;
@@ -83,6 +92,7 @@ export interface Worker {
 export interface ProjectService {
   id: string;
   catalogId?: string | null;
+  section?: string;
   name: string;
   qty: number;
   unit: string;
@@ -93,11 +103,28 @@ export interface ProjectService {
   deletedAt?: string | null;
 }
 
+export interface MeasurementItem {
+  id: string;
+  label: string;
+  quantity: number;
+}
+
+export interface MeasurementGroup {
+  id: string;
+  title: string;
+  unit: string;
+  wastePct: number;
+  linkedServiceId?: string | null;
+  items: MeasurementItem[];
+}
+
 export interface Project {
   id: string;
   code: string;
   clientId: string;
+  projectType: ProjectType;
   title: string;
+  quoteTitle?: string;
   address: string;
   commune: string;
   status: ProjectStatus;
@@ -106,6 +133,10 @@ export interface Project {
   actualEndDate?: string | null;
   workedDays: number;
   reservePct: number;
+  includeIva: boolean;
+  ivaPct: number;
+  quoteConditions: string[];
+  measurements: MeasurementGroup[];
   defaultWorkerId?: string | null;
   notes: string;
   services: ProjectService[];
@@ -161,6 +192,8 @@ export interface AppSnapshot {
 }
 
 export interface ProjectFinancials {
+  subtotalNet: number;
+  ivaAmount: number;
   totalCharged: number;
   materiales: number;
   manoObra: number;
