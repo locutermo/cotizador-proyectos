@@ -24,28 +24,45 @@ import {
 
 type PeriodKey = "mes" | "trimestre" | "anio";
 
-function getPeriodCutoff(period: PeriodKey): string {
+function formatIsoDate(year: number, monthIndex: number, day: number): string {
+  const d = new Date(year, monthIndex, day);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function getPeriodRange(period: PeriodKey): { start: string; end: string } {
   const now = new Date();
   const y = now.getFullYear();
   const m = now.getMonth();
+  const endOfCurrentMonth = formatIsoDate(y, m + 1, 0);
+
   if (period === "mes") {
-    return `${y}-${String(m + 1).padStart(2, "0")}-01`;
+    return {
+      start: formatIsoDate(y, m, 1),
+      end: endOfCurrentMonth,
+    };
   }
   if (period === "trimestre") {
-    const start = new Date(y, m - 2, 1);
-    return `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, "0")}-01`;
+    return {
+      start: formatIsoDate(y, m - 2, 1),
+      end: endOfCurrentMonth,
+    };
   }
-  return `${y}-01-01`;
+  return {
+    start: formatIsoDate(y, 0, 1),
+    end: formatIsoDate(y, 11, 31),
+  };
 }
 
 export default function HomePage() {
   const router = useRouter();
   const { snapshot, openDrawer } = useApp();
-  const [period, setPeriod] = React.useState<PeriodKey>("trimestre");
+  const [period, setPeriod] = React.useState<PeriodKey>("mes");
 
   const filteredProjects = React.useMemo(() => {
-    const cutoff = getPeriodCutoff(period);
-    return snapshot.projects.filter((p) => p.startDate >= cutoff);
+    const { start, end } = getPeriodRange(period);
+    return snapshot.projects.filter(
+      (p) => p.startDate >= start && p.startDate <= end
+    );
   }, [snapshot.projects, period]);
 
   const financialsList = React.useMemo(
