@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Trash } from "@/components/icons";
+import { PencilSimple, Trash } from "@/components/icons";
 import { PAYMENT_METHOD_LABELS } from "@/components/shared/domain-meta";
 import { DataTable, type DataTableColumn } from "@/components/ui/data-table";
 import { formatMoney, formatShortDate } from "@/domain/finance";
@@ -13,19 +13,23 @@ export function PaymentsList({
   projects = [],
   showProject = false,
   emptyText = "Sin cobros registrados",
+  onEdit,
   onDelete,
 }: {
   payments: Payment[];
   projects?: Project[];
   showProject?: boolean;
   emptyText?: string;
-  onDelete?: (id: string) => void;
+  onEdit?: (payment: Payment) => void;
+  onDelete?: (payment: Payment) => void;
 }) {
   const router = useRouter();
   const projectMap = React.useMemo(
     () => new Map(projects.map((p) => [p.id, p.title])),
     [projects]
   );
+
+  const hasActions = Boolean(onEdit || onDelete);
 
   const columns: DataTableColumn<Payment>[] = [
     {
@@ -61,25 +65,44 @@ export function PaymentsList({
       cellClassName: "tabular-nums",
       cell: (pay) => formatMoney(pay.amount),
     },
-    ...(onDelete
+    ...(hasActions
       ? ([
           {
             id: "actions",
             header: "",
             align: "right",
-            widthClass: "w-10",
+            widthClass: "w-20",
             cell: (pay: Payment) => (
-              <button
-                type="button"
-                aria-label="Eliminar cobro"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onDelete(pay.id);
-                }}
-                className="w-8 h-8 rounded-md inline-flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--error)] hover:bg-[var(--surface-hover)] cursor-pointer"
-              >
-                <Trash size={14} />
-              </button>
+              <div className="inline-flex items-center justify-end gap-0.5">
+                {onEdit ? (
+                  <button
+                    type="button"
+                    aria-label="Editar cobro"
+                    title="Editar cobro"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onEdit(pay);
+                    }}
+                    className="w-8 h-8 rounded-md inline-flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-hover)] cursor-pointer"
+                  >
+                    <PencilSimple size={14} />
+                  </button>
+                ) : null}
+                {onDelete ? (
+                  <button
+                    type="button"
+                    aria-label="Eliminar cobro"
+                    title="Eliminar cobro"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onDelete(pay);
+                    }}
+                    className="w-8 h-8 rounded-md inline-flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--error)] hover:bg-[var(--surface-hover)] cursor-pointer"
+                  >
+                    <Trash size={14} />
+                  </button>
+                ) : null}
+              </div>
             ),
           },
         ] as DataTableColumn<Payment>[])
@@ -102,37 +125,54 @@ export function PaymentsList({
       }
       emptyText={emptyText}
       renderMobileCard={(pay) => (
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <div className="text-[13px] font-medium truncate">
-              {showProject
-                ? projectMap.get(pay.projectId) ?? "—"
-                : PAYMENT_METHOD_LABELS[pay.method]}
+        <div className="space-y-1.5">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-[13px] font-medium truncate">
+                {showProject
+                  ? projectMap.get(pay.projectId) ?? "—"
+                  : PAYMENT_METHOD_LABELS[pay.method]}
+              </div>
+              <div className="text-xs text-[var(--muted-foreground)] mt-0.5 truncate">
+                {formatShortDate(pay.date)}
+                {showProject ? ` · ${PAYMENT_METHOD_LABELS[pay.method]}` : ""}
+                {pay.note ? ` · ${pay.note}` : ""}
+              </div>
             </div>
-            <div className="text-xs text-[var(--muted-foreground)] mt-0.5 truncate">
-              {formatShortDate(pay.date)}
-              {showProject ? ` · ${PAYMENT_METHOD_LABELS[pay.method]}` : ""}
-              {pay.note ? ` · ${pay.note}` : ""}
-            </div>
-          </div>
-          <div className="flex items-center gap-1 shrink-0">
-            <span className="text-[13px] font-semibold tabular-nums">
+            <span className="text-[13px] font-semibold tabular-nums shrink-0">
               {formatMoney(pay.amount)}
             </span>
-            {onDelete ? (
-              <button
-                type="button"
-                aria-label="Eliminar cobro"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onDelete(pay.id);
-                }}
-                className="w-8 h-8 -mr-1.5 rounded-md inline-flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--error)] cursor-pointer"
-              >
-                <Trash size={14} />
-              </button>
-            ) : null}
           </div>
+          {hasActions ? (
+            <div className="flex justify-end gap-0.5 -mr-1.5">
+              {onEdit ? (
+                <button
+                  type="button"
+                  aria-label="Editar cobro"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onEdit(pay);
+                  }}
+                  className="w-8 h-8 rounded-md inline-flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-hover)] cursor-pointer"
+                >
+                  <PencilSimple size={14} />
+                </button>
+              ) : null}
+              {onDelete ? (
+                <button
+                  type="button"
+                  aria-label="Eliminar cobro"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onDelete(pay);
+                  }}
+                  className="w-8 h-8 rounded-md inline-flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--error)] hover:bg-[var(--surface-hover)] cursor-pointer"
+                >
+                  <Trash size={14} />
+                </button>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       )}
     />

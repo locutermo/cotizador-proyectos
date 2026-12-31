@@ -8,9 +8,11 @@ import {
   CaretRight,
   CreditCard,
   MapPin,
+  PencilSimple,
   Plus,
   Receipt,
   ShieldCheck,
+  Trash,
   UserCircle,
 } from "@/components/icons";
 import { PROJECT_STATUS_META } from "@/components/shared/domain-meta";
@@ -34,7 +36,13 @@ import {
   formatShortDate,
   formatShortDateWithYear,
 } from "@/domain/finance";
-import type { ProjectStatus, ServiceStatus } from "@/domain/types";
+import type {
+  Expense,
+  Payment,
+  ProjectService,
+  ProjectStatus,
+  ServiceStatus,
+} from "@/domain/types";
 
 const SERVICE_STATUS_CYCLE: ServiceStatus[] = [
   "pendiente",
@@ -48,10 +56,14 @@ export default function ProyectoDetailPage() {
   const router = useRouter();
   const {
     snapshot,
+    rawSnapshot,
     openDrawer,
+    confirm,
     updateProject,
     updateProjectStatus,
+    deleteProject,
     updateProjectServiceStatus,
+    deleteProjectService,
     deleteExpense,
     deletePayment,
     showToast,
@@ -74,7 +86,9 @@ export default function ProyectoDetailPage() {
     );
   }
 
-  const client = snapshot.clients.find((c) => c.id === project.clientId);
+  const client =
+    snapshot.clients.find((c) => c.id === project.clientId) ??
+    rawSnapshot.clients.find((c) => c.id === project.clientId);
   const fin = calculateProjectFinancials(
     project,
     snapshot.expenses,
@@ -103,6 +117,55 @@ export default function ProyectoDetailPage() {
     await updateProjectServiceStatus(project.id, serviceId, next);
   };
 
+  const handleDeleteProject = async () => {
+    const ok = await confirm({
+      title: "Eliminar proyecto",
+      description: `Se archivará "${project.title}" junto con sus gastos y cobros asociados en las vistas activas. Podrás restaurarlo desde Configuración.`,
+      confirmLabel: "Eliminar proyecto",
+      variant: "danger",
+    });
+    if (!ok) return;
+    await deleteProject(project.id);
+    showToast("Proyecto eliminado");
+    router.push("/proyectos");
+  };
+
+  const handleDeleteService = async (srv: ProjectService) => {
+    const ok = await confirm({
+      title: "Eliminar servicio",
+      description: `Se archivará "${srv.name}" de este proyecto. Podrás restaurarlo desde Configuración.`,
+      confirmLabel: "Eliminar",
+      variant: "danger",
+    });
+    if (!ok) return;
+    await deleteProjectService(project.id, srv.id);
+    showToast("Servicio eliminado");
+  };
+
+  const handleDeleteExpense = async (exp: Expense) => {
+    const ok = await confirm({
+      title: "Eliminar gasto",
+      description: `Se archivará "${exp.detail}" (${formatMoney(exp.amount)}). Podrás restaurarlo desde Configuración.`,
+      confirmLabel: "Eliminar",
+      variant: "danger",
+    });
+    if (!ok) return;
+    await deleteExpense(exp.id);
+    showToast("Gasto eliminado");
+  };
+
+  const handleDeletePayment = async (pay: Payment) => {
+    const ok = await confirm({
+      title: "Eliminar cobro",
+      description: `Se archivará el cobro de ${formatMoney(pay.amount)} del ${formatShortDate(pay.date)}. Podrás restaurarlo desde Configuración.`,
+      confirmLabel: "Eliminar",
+      variant: "danger",
+    });
+    if (!ok) return;
+    await deletePayment(pay.id);
+    showToast("Cobro eliminado");
+  };
+
   return (
     <div>
       <PageHeader
@@ -113,31 +176,28 @@ export default function ProyectoDetailPage() {
               Proyectos
             </Link>
             <CaretRight size={12} />
-            <span>{project.code}</span>
+            <span className="tabular-nums">{project.code}</span>
           </>
         }
         actions={
           <>
             <Select
-              compact
               aria-label="Estado del proyecto"
               value={project.status}
-              onChange={(e) => {
-                const next = e.target.value as ProjectStatus;
-                updateProjectStatus(project.id, next);
-                showToast(
-                  `Estado actualizado a ${PROJECT_STATUS_META[next].label}`
+              onChange={async (e) => {
+                await updateProjectStatus(
+                  project.id,
+                  e.target.value as ProjectStatus
                 );
+                showToast("Estado actualizado");
               }}
-              className="w-auto min-w-[125px] bg-[var(--card)]"
+              className="w-auto min-w-[136px] bg-[var(--card)]"
             >
-              {(
-                ["en_curso", "terminado", "garantia", "cotizado"] as ProjectStatus[]
-              ).map((st) => (
-                <option key={st} value={st}>
-                  {PROJECT_STATUS_META[st].label}
-                </option>
-              ))}
+              <option value="cotizado">Cotizado</option>
+              <option value="en_curso">En curso</option>
+              <option value="terminado">Terminado</option>
+              <option value="garantia">En garantía</option>
+              <option value="cancelado">Cancelado</option>
             </Select>
             <Button
               variant="outline"
@@ -160,6 +220,24 @@ export default function ProyectoDetailPage() {
               <MapPin size={15} />
               Planificar visita
             </Button>
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label="Editar proyecto"
+              title="Editar proyecto"
+              onClick={() => openDrawer("project", { editId: project.id })}
+            >
+              <PencilSimple size={15} />
+            </Button>
+            <Button
+              variant="danger"
+              size="icon"
+              aria-label="Eliminar proyecto"
+              title="Eliminar proyecto"
+              onClick={handleDeleteProject}
+            >
+              <Trash size={15} />
+            </Button>
           </>
         }
         meta={
@@ -169,13 +247,20 @@ export default function ProyectoDetailPage() {
               color={PROJECT_STATUS_META[project.status].color}
             />
             {client ? (
-              <Link
-                href={`/clientes/${client.id}`}
-                className="inline-flex items-center gap-1.5 hover:text-[var(--foreground)] transition-colors"
-              >
-                <UserCircle size={14} />
-                {client.fullName}
-              </Link>
+              client.deletedAt ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <UserCircle size={14} />
+                  {client.fullName} (archivado)
+                </span>
+              ) : (
+                <Link
+                  href={`/clientes/${client.id}`}
+                  className="inline-flex items-center gap-1.5 hover:text-[var(--foreground)] transition-colors"
+                >
+                  <UserCircle size={14} />
+                  {client.fullName}
+                </Link>
+              )
             ) : null}
             <span className="inline-flex items-center gap-1.5">
               <MapPin size={14} />
@@ -206,8 +291,13 @@ export default function ProyectoDetailPage() {
         }
       />
 
+      {project.notes ? (
+        <div className="mb-4 px-4 py-3 rounded-md border border-[var(--border)] bg-[var(--card)] text-[13px] text-[var(--muted-foreground)]">
+          {project.notes}
+        </div>
+      ) : null}
+
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
-        {/* Financial Summary First on Mobile & Tablet? Keeps right sticky on lg, top summary visible fast */}
         <div className="order-first lg:order-last space-y-4 lg:sticky lg:top-6">
           <Panel className="p-4 text-[13px]">
             <h2 className="text-[13px] font-semibold mb-3">Resultado</h2>
@@ -342,21 +432,35 @@ export default function ProyectoDetailPage() {
           </Panel>
         </div>
 
-        {/* Left 2 Columns: Services, Expenses, Payments */}
         <div className="lg:col-span-2 space-y-4">
           <Panel className="overflow-hidden">
             <PanelHeader
               title="Servicios"
               right={
-                fin.pendingServicesCount > 0 ? (
-                  <span className="text-xs text-[var(--muted-foreground)]">
-                    {fin.pendingServicesCount} por hacer
-                  </span>
-                ) : (
-                  <span className="text-xs" style={{ color: "var(--success)" }}>
-                    Completo
-                  </span>
-                )
+                <div className="flex items-center gap-2">
+                  {fin.pendingServicesCount > 0 ? (
+                    <span className="text-xs text-[var(--muted-foreground)]">
+                      {fin.pendingServicesCount} por hacer
+                    </span>
+                  ) : (
+                    <span
+                      className="text-xs"
+                      style={{ color: "var(--success)" }}
+                    >
+                      Completo
+                    </span>
+                  )}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() =>
+                      openDrawer("service", { projectId: project.id })
+                    }
+                  >
+                    <Plus size={13} />
+                    Agregar
+                  </Button>
+                </div>
               }
             />
             <ProjectServicesList
@@ -364,6 +468,13 @@ export default function ProyectoDetailPage() {
               catalog={snapshot.catalog}
               mode="detailed"
               onCycleStatus={cycleServiceStatus}
+              onEdit={(srv) =>
+                openDrawer("service", {
+                  projectId: project.id,
+                  editId: srv.id,
+                })
+              }
+              onDelete={handleDeleteService}
             />
           </Panel>
 
@@ -387,10 +498,8 @@ export default function ProyectoDetailPage() {
               expenses={projectExpenses}
               footerLabel="Total gastos del proyecto"
               footerAmount={fin.totalExpenses}
-              onDelete={(id) => {
-                deleteExpense(id);
-                showToast("Gasto eliminado");
-              }}
+              onEdit={(exp) => openDrawer("expense", { editId: exp.id })}
+              onDelete={handleDeleteExpense}
             />
           </Panel>
 
@@ -412,10 +521,8 @@ export default function ProyectoDetailPage() {
             />
             <PaymentsList
               payments={projectPayments}
-              onDelete={(id) => {
-                deletePayment(id);
-                showToast("Cobro eliminado");
-              }}
+              onEdit={(pay) => openDrawer("payment", { editId: pay.id })}
+              onDelete={handleDeletePayment}
             />
           </Panel>
         </div>

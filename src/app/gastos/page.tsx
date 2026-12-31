@@ -9,7 +9,8 @@ import { FilterChips, type FilterChipOption } from "@/components/ui/filter-chips
 import { PageHeader, Panel } from "@/components/ui/primitives";
 import { Select } from "@/components/ui/select";
 import { useApp } from "@/contexts/app-context";
-import type { ExpenseCategory } from "@/domain/types";
+import { formatMoney } from "@/domain/finance";
+import type { Expense, ExpenseCategory } from "@/domain/types";
 
 const CATEGORY_FILTERS: FilterChipOption<"todos" | ExpenseCategory>[] = [
   { value: "todos", label: "Todos" },
@@ -22,7 +23,7 @@ const CATEGORY_FILTERS: FilterChipOption<"todos" | ExpenseCategory>[] = [
 ];
 
 export default function GastosPage() {
-  const { snapshot, openDrawer, deleteExpense, showToast } = useApp();
+  const { snapshot, openDrawer, deleteExpense, confirm, showToast } = useApp();
   const [catFilter, setCatFilter] = React.useState<"todos" | ExpenseCategory>(
     "todos"
   );
@@ -36,6 +37,18 @@ export default function GastosPage() {
       )
       .sort((a, b) => b.date.localeCompare(a.date));
   }, [snapshot.expenses, catFilter, projectFilter]);
+
+  const handleDelete = async (exp: Expense) => {
+    const ok = await confirm({
+      title: "Eliminar gasto",
+      description: `Se archivará "${exp.detail}" (${formatMoney(exp.amount)}). Podrás restaurarlo desde Configuración si lo necesitas.`,
+      confirmLabel: "Eliminar",
+      variant: "danger",
+    });
+    if (!ok) return;
+    await deleteExpense(exp.id);
+    showToast("Gasto eliminado");
+  };
 
   return (
     <div>
@@ -79,10 +92,8 @@ export default function GastosPage() {
           clients={snapshot.clients}
           showProject
           emptyText="Sin gastos con estos filtros"
-          onDelete={(id) => {
-            deleteExpense(id);
-            showToast("Gasto eliminado");
-          }}
+          onEdit={(exp) => openDrawer("expense", { editId: exp.id })}
+          onDelete={handleDelete}
         />
       </Panel>
     </div>

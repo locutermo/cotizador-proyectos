@@ -2,6 +2,7 @@ import { nextSequentialCode } from "@/domain/finance";
 import type {
   AppSettings,
   AppSnapshot,
+  ArchivedEntityKind,
   Client,
   Expense,
   Payment,
@@ -47,6 +48,7 @@ function mapClient(row: DbClientRow): Client {
     commune: row.default_commune,
     notes: row.notes,
     createdAt: row.created_at,
+    deletedAt: row.deleted_at ?? null,
   };
 }
 
@@ -58,6 +60,7 @@ function mapCatalog(row: DbServiceCatalogRow): ServiceCatalogItem {
     referencePrice: Number(row.reference_unit_price_clp) || 0,
     referenceWorkerCost: Number(row.reference_worker_cost_clp) || 0,
     active: row.active,
+    deletedAt: row.deleted_at ?? null,
   };
 }
 
@@ -69,6 +72,7 @@ function mapWorker(row: DbWorkerRow): Worker {
     specialty: row.specialty,
     dailyRate: Number(row.daily_rate_clp) || 0,
     active: row.active,
+    deletedAt: row.deleted_at ?? null,
   };
 }
 
@@ -83,6 +87,7 @@ function mapProjectService(row: DbProjectServiceRow): ProjectService {
     workerUnitCost: Number(row.worker_unit_cost_clp) || 0,
     status: row.status,
     note: row.description_for_worker,
+    deletedAt: row.deleted_at ?? null,
   };
 }
 
@@ -107,6 +112,7 @@ function mapProject(
     notes: row.notes,
     services,
     createdAt: row.created_at,
+    deletedAt: row.deleted_at ?? null,
   };
 }
 
@@ -121,6 +127,7 @@ function mapExpense(row: DbExpenseRow): Expense {
     amount: Number(row.amount_clp) || 0,
     date: row.expense_date,
     receiptUrl: row.receipt_url,
+    deletedAt: row.deleted_at ?? null,
   };
 }
 
@@ -132,6 +139,7 @@ function mapPayment(row: DbPaymentRow): Payment {
     date: row.payment_date,
     method: row.method,
     note: row.notes,
+    deletedAt: row.deleted_at ?? null,
   };
 }
 
@@ -146,6 +154,7 @@ function mapWorkOrder(row: DbWorkOrderRow): WorkOrder {
     serviceIds: (row.work_order_services ?? []).map((x) => x.project_service_id),
     instructions: row.instructions,
     createdAt: row.created_at,
+    deletedAt: row.deleted_at ?? null,
   };
 }
 
@@ -156,7 +165,7 @@ export class SupabaseRepository implements AppRepository {
     const supabase = getSupabaseBrowserClient();
     const { data, error } = await supabase.auth.getUser();
     if (error || !data.user) {
-      throw new Error("Inicia sesión en Supabase para acceder a tus datos.");
+      throw new Error("Inicia sesión para acceder a tus datos.");
     }
     return data.user.id;
   }
@@ -280,6 +289,17 @@ export class SupabaseRepository implements AppRepository {
     return mapClient(data as DbClientRow);
   }
 
+  async deleteClient(id: string): Promise<string> {
+    const supabase = getSupabaseBrowserClient();
+    const deletedAt = new Date().toISOString();
+    const { error } = await supabase
+      .from("clients")
+      .update({ deleted_at: deletedAt })
+      .eq("id", id);
+    if (error) throw new Error(error.message);
+    return deletedAt;
+  }
+
   async createCatalogItem(input: {
     name: string;
     unit: string;
@@ -335,6 +355,17 @@ export class SupabaseRepository implements AppRepository {
     return mapCatalog(data as DbServiceCatalogRow);
   }
 
+  async deleteCatalogItem(id: string): Promise<string> {
+    const supabase = getSupabaseBrowserClient();
+    const deletedAt = new Date().toISOString();
+    const { error } = await supabase
+      .from("service_catalog")
+      .update({ active: false, deleted_at: deletedAt })
+      .eq("id", id);
+    if (error) throw new Error(error.message);
+    return deletedAt;
+  }
+
   async createWorker(input: {
     fullName: string;
     phone?: string;
@@ -382,6 +413,17 @@ export class SupabaseRepository implements AppRepository {
 
     if (error || !data) throw new Error(error?.message ?? "Error al actualizar maestro");
     return mapWorker(data as DbWorkerRow);
+  }
+
+  async deleteWorker(id: string): Promise<string> {
+    const supabase = getSupabaseBrowserClient();
+    const deletedAt = new Date().toISOString();
+    const { error } = await supabase
+      .from("workers")
+      .update({ active: false, deleted_at: deletedAt })
+      .eq("id", id);
+    if (error) throw new Error(error.message);
+    return deletedAt;
   }
 
   async createProject(
@@ -462,6 +504,7 @@ export class SupabaseRepository implements AppRepository {
     patch: Partial<
       Pick<
         Project,
+        | "clientId"
         | "title"
         | "address"
         | "commune"
@@ -478,6 +521,7 @@ export class SupabaseRepository implements AppRepository {
   ): Promise<Project> {
     const supabase = getSupabaseBrowserClient();
     const payload: Record<string, unknown> = {};
+    if (patch.clientId !== undefined) payload.client_id = patch.clientId;
     if (patch.title !== undefined) payload.title = patch.title.trim();
     if (patch.address !== undefined) payload.address = patch.address.trim();
     if (patch.commune !== undefined) payload.commune = patch.commune.trim();
@@ -516,6 +560,17 @@ export class SupabaseRepository implements AppRepository {
     return this.updateProject(id, { status });
   }
 
+  async deleteProject(id: string): Promise<string> {
+    const supabase = getSupabaseBrowserClient();
+    const deletedAt = new Date().toISOString();
+    const { error } = await supabase
+      .from("projects")
+      .update({ deleted_at: deletedAt })
+      .eq("id", id);
+    if (error) throw new Error(error.message);
+    return deletedAt;
+  }
+
   async addProjectService(
     projectId: string,
     input: ProjectServiceInput
@@ -543,6 +598,34 @@ export class SupabaseRepository implements AppRepository {
     return mapProjectService(data as DbProjectServiceRow);
   }
 
+  async updateProjectService(
+    _projectId: string,
+    serviceId: string,
+    patch: Partial<ProjectServiceInput>
+  ): Promise<ProjectService> {
+    const supabase = getSupabaseBrowserClient();
+    const payload: Record<string, unknown> = {};
+    if (patch.catalogId !== undefined) payload.catalog_id = patch.catalogId;
+    if (patch.name !== undefined) payload.name = patch.name.trim();
+    if (patch.qty !== undefined) payload.quantity = patch.qty;
+    if (patch.unit !== undefined) payload.unit = patch.unit;
+    if (patch.unitPrice !== undefined) payload.unit_price_clp = patch.unitPrice;
+    if (patch.workerUnitCost !== undefined)
+      payload.worker_unit_cost_clp = patch.workerUnitCost;
+    if (patch.note !== undefined) payload.description_for_worker = patch.note.trim();
+
+    const { data, error } = await supabase
+      .from("project_services")
+      .update(payload)
+      .eq("id", serviceId)
+      .select()
+      .single();
+
+    if (error || !data)
+      throw new Error(error?.message ?? "Error al actualizar servicio");
+    return mapProjectService(data as DbProjectServiceRow);
+  }
+
   async updateProjectServiceStatus(
     _projectId: string,
     serviceId: string,
@@ -559,6 +642,17 @@ export class SupabaseRepository implements AppRepository {
     if (error || !data)
       throw new Error(error?.message ?? "Error al actualizar estado del servicio");
     return mapProjectService(data as DbProjectServiceRow);
+  }
+
+  async deleteProjectService(_projectId: string, serviceId: string): Promise<string> {
+    const supabase = getSupabaseBrowserClient();
+    const deletedAt = new Date().toISOString();
+    const { error } = await supabase
+      .from("project_services")
+      .update({ deleted_at: deletedAt })
+      .eq("id", serviceId);
+    if (error) throw new Error(error.message);
+    return deletedAt;
   }
 
   async createExpense(input: ExpenseInput): Promise<Expense> {
@@ -583,10 +677,36 @@ export class SupabaseRepository implements AppRepository {
     return mapExpense(data as DbExpenseRow);
   }
 
-  async deleteExpense(id: string): Promise<void> {
+  async updateExpense(id: string, input: ExpenseInput): Promise<Expense> {
     const supabase = getSupabaseBrowserClient();
-    const { error } = await supabase.from("expenses").delete().eq("id", id);
+    const { data, error } = await supabase
+      .from("expenses")
+      .update({
+        project_id: input.projectId,
+        worker_id: input.workerId ?? null,
+        category: input.category,
+        description: input.detail.trim(),
+        vendor_name: input.vendor.trim(),
+        amount_clp: input.amount,
+        expense_date: input.date,
+      })
+      .eq("id", id)
+      .select()
+      .single();
+
+    if (error || !data) throw new Error(error?.message ?? "Error al actualizar gasto");
+    return mapExpense(data as DbExpenseRow);
+  }
+
+  async deleteExpense(id: string): Promise<string> {
+    const supabase = getSupabaseBrowserClient();
+    const deletedAt = new Date().toISOString();
+    const { error } = await supabase
+      .from("expenses")
+      .update({ deleted_at: deletedAt })
+      .eq("id", id);
     if (error) throw new Error(error.message);
+    return deletedAt;
   }
 
   async createPayment(input: PaymentInput): Promise<Payment> {
@@ -609,10 +729,34 @@ export class SupabaseRepository implements AppRepository {
     return mapPayment(data as DbPaymentRow);
   }
 
-  async deletePayment(id: string): Promise<void> {
+  async updatePayment(id: string, input: PaymentInput): Promise<Payment> {
     const supabase = getSupabaseBrowserClient();
-    const { error } = await supabase.from("payments").delete().eq("id", id);
+    const { data, error } = await supabase
+      .from("payments")
+      .update({
+        project_id: input.projectId,
+        amount_clp: input.amount,
+        payment_date: input.date,
+        method: input.method,
+        notes: input.note.trim(),
+      })
+      .eq("id", id)
+      .select()
+      .single();
+
+    if (error || !data) throw new Error(error?.message ?? "Error al actualizar cobro");
+    return mapPayment(data as DbPaymentRow);
+  }
+
+  async deletePayment(id: string): Promise<string> {
+    const supabase = getSupabaseBrowserClient();
+    const deletedAt = new Date().toISOString();
+    const { error } = await supabase
+      .from("payments")
+      .update({ deleted_at: deletedAt })
+      .eq("id", id);
     if (error) throw new Error(error.message);
+    return deletedAt;
   }
 
   async createWorkOrder(input: WorkOrderInput): Promise<{
@@ -698,6 +842,70 @@ export class SupabaseRepository implements AppRepository {
       createdExpense,
       updatedProject,
     };
+  }
+
+  async updateWorkOrder(
+    id: string,
+    patch: Partial<
+      Pick<
+        WorkOrder,
+        "workerId" | "scheduledDate" | "agreedLaborCost" | "status" | "instructions"
+      >
+    >
+  ): Promise<WorkOrder> {
+    const supabase = getSupabaseBrowserClient();
+    const payload: Record<string, unknown> = {};
+    if (patch.workerId !== undefined) payload.worker_id = patch.workerId;
+    if (patch.scheduledDate !== undefined) payload.scheduled_date = patch.scheduledDate;
+    if (patch.agreedLaborCost !== undefined)
+      payload.agreed_labor_cost_clp = Math.max(0, Math.round(patch.agreedLaborCost));
+    if (patch.status !== undefined) payload.status = patch.status;
+    if (patch.instructions !== undefined)
+      payload.instructions = patch.instructions.trim();
+
+    const { data, error } = await supabase
+      .from("work_orders")
+      .update(payload)
+      .eq("id", id)
+      .select("*, work_order_services(project_service_id)")
+      .single();
+
+    if (error || !data) throw new Error(error?.message ?? "Error al actualizar visita");
+    return mapWorkOrder(data as DbWorkOrderRow);
+  }
+
+  async deleteWorkOrder(id: string): Promise<string> {
+    const supabase = getSupabaseBrowserClient();
+    const deletedAt = new Date().toISOString();
+    const { error } = await supabase
+      .from("work_orders")
+      .update({ deleted_at: deletedAt })
+      .eq("id", id);
+    if (error) throw new Error(error.message);
+    return deletedAt;
+  }
+
+  async restoreEntity(kind: ArchivedEntityKind, id: string): Promise<void> {
+    const supabase = getSupabaseBrowserClient();
+    const tableMap: Record<ArchivedEntityKind, string> = {
+      client: "clients",
+      project: "projects",
+      service: "project_services",
+      expense: "expenses",
+      payment: "payments",
+      catalog: "service_catalog",
+      worker: "workers",
+      workOrder: "work_orders",
+    };
+    const payload =
+      kind === "catalog" || kind === "worker"
+        ? { deleted_at: null, active: true }
+        : { deleted_at: null };
+    const { error } = await supabase
+      .from(tableMap[kind])
+      .update(payload)
+      .eq("id", id);
+    if (error) throw new Error(error.message);
   }
 
   async updateSettings(patch: Partial<AppSettings>): Promise<AppSettings> {

@@ -32,6 +32,7 @@ const ROUTES: { href: string; label: string }[] = [
   { href: "/cobros", label: "Cobros" },
   { href: "/reportes", label: "Reportes" },
   { href: "/ajustes", label: "Servicios y maestros" },
+  { href: "/configuracion", label: "Configuración" },
 ];
 
 function CommandPaletteDialog() {

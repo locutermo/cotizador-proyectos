@@ -19,6 +19,7 @@ import {
   Moon,
   Receipt,
   SidebarSimple,
+  SlidersHorizontal,
   Stack,
   Sun,
   UserCircle,
@@ -73,7 +74,10 @@ const NAV_GROUPS: NavGroup[] = [
     id: "ajustes",
     label: "Ajustes",
     icon: GearSix,
-    items: [{ href: "/ajustes", label: "Servicios y maestros", icon: Stack }],
+    items: [
+      { href: "/ajustes", label: "Servicios y maestros", icon: Stack },
+      { href: "/configuracion", label: "Configuración", icon: SlidersHorizontal },
+    ],
   },
 ];
 

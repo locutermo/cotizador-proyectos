@@ -17,27 +17,41 @@ import { clientInputSchema, extractFieldErrors } from "@/lib/validation";
 export function ClientDrawer() {
   const router = useRouter();
   const {
+    snapshot,
     drawer,
     closeDrawer,
     openDrawer,
     pendingProjectDraft,
     setPendingProjectDraft,
     createClient,
+    updateClient,
     showToast,
   } = useApp();
 
   const isOpen = drawer?.type === "client";
-  const returnToProject = Boolean(drawer?.returnToProject && pendingProjectDraft);
-
-  const [kind, setKind] = React.useState<ClientType>("particular");
-  const [fullName, setFullName] = React.useState(
-    () => drawer?.prefillClientName ?? ""
+  const editingClient = drawer?.editId
+    ? snapshot.clients.find((c) => c.id === drawer.editId)
+    : undefined;
+  const isEditing = Boolean(editingClient);
+  const returnToProject = Boolean(
+    !isEditing && drawer?.returnToProject && pendingProjectDraft
   );
-  const [phone, setPhone] = React.useState("");
-  const [email, setEmail] = React.useState("");
-  const [address, setAddress] = React.useState("");
-  const [commune, setCommune] = React.useState("");
-  const [notes, setNotes] = React.useState("");
+
+  const [kind, setKind] = React.useState<ClientType>(
+    () => editingClient?.kind ?? "particular"
+  );
+  const [fullName, setFullName] = React.useState(
+    () => editingClient?.fullName ?? drawer?.prefillClientName ?? ""
+  );
+  const [phone, setPhone] = React.useState(() => editingClient?.phone ?? "");
+  const [email, setEmail] = React.useState(() => editingClient?.email ?? "");
+  const [address, setAddress] = React.useState(
+    () => editingClient?.address ?? ""
+  );
+  const [commune, setCommune] = React.useState(
+    () => editingClient?.commune ?? ""
+  );
+  const [notes, setNotes] = React.useState(() => editingClient?.notes ?? "");
   const [errors, setErrors] = React.useState<Record<string, string>>({});
   const [saving, setSaving] = React.useState(false);
 
@@ -67,6 +81,13 @@ export function ClientDrawer() {
 
     setSaving(true);
     try {
+      if (editingClient) {
+        await updateClient(editingClient.id, parsed.data);
+        closeDrawer();
+        showToast("Cliente actualizado");
+        return;
+      }
+
       const created = await createClient(parsed.data);
 
       if (returnToProject && pendingProjectDraft) {
@@ -99,11 +120,24 @@ export function ClientDrawer() {
   return (
     <Drawer
       open={isOpen}
-      title="Nuevo cliente"
+      title={isEditing ? "Editar cliente" : "Nuevo cliente"}
       onClose={closeDrawer}
       widthClass="max-w-[480px]"
       actions={
-        returnToProject ? (
+        isEditing ? (
+          <>
+            <Button variant="ghost" onClick={closeDrawer}>
+              Cancelar
+            </Button>
+            <Button
+              variant="primary"
+              disabled={saving}
+              onClick={() => handleSave(false)}
+            >
+              Guardar cambios
+            </Button>
+          </>
+        ) : returnToProject ? (
           <>
             <Button variant="ghost" onClick={handleBackToProject}>
               Volver

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Trash } from "@/components/icons";
+import { PencilSimple, Trash } from "@/components/icons";
 import { EXPENSE_CATEGORY_META } from "@/components/shared/domain-meta";
 import { DataTable, type DataTableColumn } from "@/components/ui/data-table";
 import { formatMoney, formatShortDate } from "@/domain/finance";
@@ -16,6 +16,7 @@ export function ExpensesList({
   footerLabel,
   footerAmount,
   emptyText = "Sin gastos registrados",
+  onEdit,
   onDelete,
 }: {
   expenses: Expense[];
@@ -25,7 +26,8 @@ export function ExpensesList({
   footerLabel?: string;
   footerAmount?: number;
   emptyText?: string;
-  onDelete?: (id: string) => void;
+  onEdit?: (expense: Expense) => void;
+  onDelete?: (expense: Expense) => void;
 }) {
   const router = useRouter();
   const projectMap = React.useMemo(
@@ -42,6 +44,8 @@ export function ExpensesList({
   const resolvedFooterLabel =
     footerLabel ??
     `${expenses.length} ${expenses.length === 1 ? "gasto" : "gastos"}`;
+
+  const hasActions = Boolean(onEdit || onDelete);
 
   const columns: DataTableColumn<Expense>[] = [
     {
@@ -118,25 +122,44 @@ export function ExpensesList({
         </span>
       ),
     },
-    ...(onDelete
+    ...(hasActions
       ? ([
           {
             id: "actions",
             header: "",
             align: "right",
-            widthClass: "w-10",
+            widthClass: "w-20",
             cell: (exp: Expense) => (
-              <button
-                type="button"
-                aria-label="Eliminar gasto"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onDelete(exp.id);
-                }}
-                className="w-8 h-8 rounded-md inline-flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--error)] hover:bg-[var(--surface-hover)] cursor-pointer"
-              >
-                <Trash size={14} />
-              </button>
+              <div className="inline-flex items-center justify-end gap-0.5">
+                {onEdit ? (
+                  <button
+                    type="button"
+                    aria-label="Editar gasto"
+                    title="Editar gasto"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onEdit(exp);
+                    }}
+                    className="w-8 h-8 rounded-md inline-flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-hover)] cursor-pointer"
+                  >
+                    <PencilSimple size={14} />
+                  </button>
+                ) : null}
+                {onDelete ? (
+                  <button
+                    type="button"
+                    aria-label="Eliminar gasto"
+                    title="Eliminar gasto"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onDelete(exp);
+                    }}
+                    className="w-8 h-8 rounded-md inline-flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--error)] hover:bg-[var(--surface-hover)] cursor-pointer"
+                  >
+                    <Trash size={14} />
+                  </button>
+                ) : null}
+              </div>
             ),
           },
         ] as DataTableColumn<Expense>[])
@@ -181,28 +204,45 @@ export function ExpensesList({
                   {proj ? ` · ${proj.title}` : ""}
                 </div>
               </div>
-              <div className="flex items-center gap-1 shrink-0">
-                <span className="text-[13px] font-semibold tabular-nums">
-                  {formatMoney(exp.amount)}
-                </span>
-                {onDelete ? (
-                  <button
-                    type="button"
-                    aria-label="Eliminar gasto"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onDelete(exp.id);
-                    }}
-                    className="w-8 h-8 -mr-1.5 rounded-md inline-flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--error)] cursor-pointer"
-                  >
-                    <Trash size={14} />
-                  </button>
-                ) : null}
-              </div>
+              <span className="text-[13px] font-semibold tabular-nums shrink-0">
+                {formatMoney(exp.amount)}
+              </span>
             </div>
-            <div className="inline-flex items-center gap-1.5 text-xs text-[var(--muted-foreground)]">
-              <CatIcon size={13} />
-              {meta.label}
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs text-[var(--muted-foreground)]">
+                <CatIcon size={13} />
+                {meta.label}
+              </span>
+              {hasActions ? (
+                <div className="inline-flex items-center gap-0.5 -mr-1.5">
+                  {onEdit ? (
+                    <button
+                      type="button"
+                      aria-label="Editar gasto"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onEdit(exp);
+                      }}
+                      className="w-8 h-8 rounded-md inline-flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-hover)] cursor-pointer"
+                    >
+                      <PencilSimple size={14} />
+                    </button>
+                  ) : null}
+                  {onDelete ? (
+                    <button
+                      type="button"
+                      aria-label="Eliminar gasto"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onDelete(exp);
+                      }}
+                      className="w-8 h-8 rounded-md inline-flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--error)] hover:bg-[var(--surface-hover)] cursor-pointer"
+                    >
+                      <Trash size={14} />
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
           </div>
         );

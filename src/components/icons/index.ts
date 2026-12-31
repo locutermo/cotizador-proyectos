@@ -16,6 +16,7 @@ export type {
 } from "@phosphor-icons/react";
 
 export {
+  Archive,
   ArrowCounterClockwise,
   ArrowRight,
   Buildings,
@@ -40,11 +41,13 @@ export {
   MapPin,
   Moon,
   Package,
+  PencilSimple,
   Phone,
   Plus,
   Receipt,
   ShieldCheck,
   SidebarSimple,
+  SlidersHorizontal,
   Stack,
   Sun,
   Trash,

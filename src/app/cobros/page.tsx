@@ -14,8 +14,12 @@ import {
 } from "@/components/ui/primitives";
 import { ProgressBar } from "@/components/ui/progress-bar";
 import { useApp } from "@/contexts/app-context";
-import { calculateProjectFinancials, formatMoney } from "@/domain/finance";
-import type { Project, ProjectFinancials } from "@/domain/types";
+import {
+  calculateProjectFinancials,
+  formatMoney,
+  formatShortDate,
+} from "@/domain/finance";
+import type { Payment, Project, ProjectFinancials } from "@/domain/types";
 
 interface ProjectBalanceRow {
   project: Project;
@@ -26,7 +30,7 @@ interface ProjectBalanceRow {
 
 export default function CobrosPage() {
   const router = useRouter();
-  const { snapshot, openDrawer, deletePayment, showToast } = useApp();
+  const { snapshot, openDrawer, deletePayment, confirm, showToast } = useApp();
 
   const projectRows = React.useMemo<ProjectBalanceRow[]>(() => {
     const clientMap = new Map(snapshot.clients.map((c) => [c.id, c.fullName]));
@@ -64,6 +68,18 @@ export default function CobrosPage() {
     () => [...snapshot.payments].sort((a, b) => b.date.localeCompare(a.date)),
     [snapshot.payments]
   );
+
+  const handleDeletePayment = async (pay: Payment) => {
+    const ok = await confirm({
+      title: "Eliminar cobro",
+      description: `Se archivará el cobro de ${formatMoney(pay.amount)} del ${formatShortDate(pay.date)}. Podrás restaurarlo desde Configuración.`,
+      confirmLabel: "Eliminar",
+      variant: "danger",
+    });
+    if (!ok) return;
+    await deletePayment(pay.id);
+    showToast("Cobro eliminado");
+  };
 
   const balanceColumns: DataTableColumn<ProjectBalanceRow>[] = [
     {
@@ -250,10 +266,8 @@ export default function CobrosPage() {
           projects={snapshot.projects}
           showProject
           emptyText="Sin pagos registrados"
-          onDelete={(id) => {
-            deletePayment(id);
-            showToast("Cobro eliminado");
-          }}
+          onEdit={(pay) => openDrawer("payment", { editId: pay.id })}
+          onDelete={handleDeletePayment}
         />
       </Panel>
     </div>

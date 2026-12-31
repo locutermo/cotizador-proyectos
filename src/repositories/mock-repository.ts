@@ -2,6 +2,7 @@ import { nextSequentialCode } from "@/domain/finance";
 import type {
   AppSettings,
   AppSnapshot,
+  ArchivedEntityKind,
   Client,
   Expense,
   Payment,
@@ -88,6 +89,7 @@ export class MockRepository implements AppRepository {
       commune: input.commune.trim(),
       notes: input.notes.trim(),
       createdAt: new Date().toISOString(),
+      deletedAt: null,
     };
     db.clients = [client, ...db.clients];
     writeStore(db);
@@ -98,10 +100,27 @@ export class MockRepository implements AppRepository {
     const db = readStore();
     const idx = db.clients.findIndex((c) => c.id === id);
     if (idx < 0) throw new Error("Cliente no encontrado");
-    const updated: Client = { ...db.clients[idx], ...patch };
+    const updated: Client = {
+      ...db.clients[idx],
+      ...(patch.kind !== undefined ? { kind: patch.kind } : {}),
+      ...(patch.fullName !== undefined ? { fullName: patch.fullName.trim() } : {}),
+      ...(patch.phone !== undefined ? { phone: patch.phone.trim() } : {}),
+      ...(patch.email !== undefined ? { email: patch.email.trim() } : {}),
+      ...(patch.address !== undefined ? { address: patch.address.trim() } : {}),
+      ...(patch.commune !== undefined ? { commune: patch.commune.trim() } : {}),
+      ...(patch.notes !== undefined ? { notes: patch.notes.trim() } : {}),
+    };
     db.clients[idx] = updated;
     writeStore(db);
     return updated;
+  }
+
+  async deleteClient(id: string): Promise<string> {
+    const db = readStore();
+    const deletedAt = new Date().toISOString();
+    db.clients = db.clients.map((c) => (c.id === id ? { ...c, deletedAt } : c));
+    writeStore(db);
+    return deletedAt;
   }
 
   async createCatalogItem(input: {
@@ -118,6 +137,7 @@ export class MockRepository implements AppRepository {
       referencePrice: Math.max(0, Math.round(input.referencePrice ?? 0)),
       referenceWorkerCost: Math.max(0, Math.round(input.referenceWorkerCost ?? 0)),
       active: true,
+      deletedAt: null,
     };
     db.catalog = [...db.catalog, item];
     writeStore(db);
@@ -136,10 +156,31 @@ export class MockRepository implements AppRepository {
     const db = readStore();
     const idx = db.catalog.findIndex((c) => c.id === id);
     if (idx < 0) throw new Error("Servicio no encontrado en catálogo");
-    const updated = { ...db.catalog[idx], ...patch };
+    const updated: ServiceCatalogItem = {
+      ...db.catalog[idx],
+      ...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
+      ...(patch.unit !== undefined ? { unit: patch.unit.trim() } : {}),
+      ...(patch.referencePrice !== undefined
+        ? { referencePrice: Math.max(0, Math.round(patch.referencePrice)) }
+        : {}),
+      ...(patch.referenceWorkerCost !== undefined
+        ? { referenceWorkerCost: Math.max(0, Math.round(patch.referenceWorkerCost)) }
+        : {}),
+      ...(patch.active !== undefined ? { active: patch.active } : {}),
+    };
     db.catalog[idx] = updated;
     writeStore(db);
     return updated;
+  }
+
+  async deleteCatalogItem(id: string): Promise<string> {
+    const db = readStore();
+    const deletedAt = new Date().toISOString();
+    db.catalog = db.catalog.map((c) =>
+      c.id === id ? { ...c, active: false, deletedAt } : c
+    );
+    writeStore(db);
+    return deletedAt;
   }
 
   async createWorker(input: {
@@ -156,6 +197,7 @@ export class MockRepository implements AppRepository {
       specialty: (input.specialty ?? "Instalador").trim(),
       dailyRate: Math.max(0, Math.round(input.dailyRate ?? 100000)),
       active: true,
+      deletedAt: null,
     };
     db.workers = [...db.workers, worker];
     writeStore(db);
@@ -169,10 +211,29 @@ export class MockRepository implements AppRepository {
     const db = readStore();
     const idx = db.workers.findIndex((w) => w.id === id);
     if (idx < 0) throw new Error("Maestro no encontrado");
-    const updated = { ...db.workers[idx], ...patch };
+    const updated: Worker = {
+      ...db.workers[idx],
+      ...(patch.fullName !== undefined ? { fullName: patch.fullName.trim() } : {}),
+      ...(patch.phone !== undefined ? { phone: patch.phone.trim() } : {}),
+      ...(patch.specialty !== undefined ? { specialty: patch.specialty.trim() } : {}),
+      ...(patch.dailyRate !== undefined
+        ? { dailyRate: Math.max(0, Math.round(patch.dailyRate)) }
+        : {}),
+      ...(patch.active !== undefined ? { active: patch.active } : {}),
+    };
     db.workers[idx] = updated;
     writeStore(db);
     return updated;
+  }
+
+  async deleteWorker(id: string): Promise<string> {
+    const db = readStore();
+    const deletedAt = new Date().toISOString();
+    db.workers = db.workers.map((w) =>
+      w.id === id ? { ...w, active: false, deletedAt } : w
+    );
+    writeStore(db);
+    return deletedAt;
   }
 
   async createProject(
@@ -199,9 +260,10 @@ export class MockRepository implements AppRepository {
       estimatedEndDate: input.estimatedEndDate,
       workedDays: 0,
       reservePct: input.reservePct,
-      defaultWorkerId: db.workers[0]?.id ?? null,
+      defaultWorkerId: db.workers.find((w) => !w.deletedAt)?.id ?? null,
       notes: input.notes.trim(),
       createdAt: new Date().toISOString(),
+      deletedAt: null,
       services: input.services.map((srv) => ({
         id: createClientId("srv"),
         catalogId: srv.catalogId ?? null,
@@ -212,6 +274,7 @@ export class MockRepository implements AppRepository {
         workerUnitCost: srv.workerUnitCost ?? 0,
         status: "pendiente",
         note: srv.note.trim(),
+        deletedAt: null,
       })),
     };
 
@@ -226,6 +289,7 @@ export class MockRepository implements AppRepository {
         date: input.startDate,
         method: "transferencia",
         note: "Abono inicial",
+        deletedAt: null,
       };
       db.payments = [initialPayment, ...db.payments];
     }
@@ -239,6 +303,7 @@ export class MockRepository implements AppRepository {
     patch: Partial<
       Pick<
         Project,
+        | "clientId"
         | "title"
         | "address"
         | "commune"
@@ -256,7 +321,14 @@ export class MockRepository implements AppRepository {
     const db = readStore();
     const idx = db.projects.findIndex((p) => p.id === id);
     if (idx < 0) throw new Error("Proyecto no encontrado");
-    const updated = { ...db.projects[idx], ...patch };
+    const updated: Project = {
+      ...db.projects[idx],
+      ...patch,
+      ...(patch.title !== undefined ? { title: patch.title.trim() } : {}),
+      ...(patch.address !== undefined ? { address: patch.address.trim() } : {}),
+      ...(patch.commune !== undefined ? { commune: patch.commune.trim() } : {}),
+      ...(patch.notes !== undefined ? { notes: patch.notes.trim() } : {}),
+    };
     db.projects[idx] = updated;
     writeStore(db);
     return updated;
@@ -264,6 +336,14 @@ export class MockRepository implements AppRepository {
 
   async updateProjectStatus(id: string, status: ProjectStatus): Promise<Project> {
     return this.updateProject(id, { status });
+  }
+
+  async deleteProject(id: string): Promise<string> {
+    const db = readStore();
+    const deletedAt = new Date().toISOString();
+    db.projects = db.projects.map((p) => (p.id === id ? { ...p, deletedAt } : p));
+    writeStore(db);
+    return deletedAt;
   }
 
   async addProjectService(
@@ -283,6 +363,7 @@ export class MockRepository implements AppRepository {
       workerUnitCost: input.workerUnitCost ?? 0,
       status: "pendiente",
       note: input.note.trim(),
+      deletedAt: null,
     };
     db.projects[idx] = {
       ...db.projects[idx],
@@ -290,6 +371,37 @@ export class MockRepository implements AppRepository {
     };
     writeStore(db);
     return srv;
+  }
+
+  async updateProjectService(
+    projectId: string,
+    serviceId: string,
+    patch: Partial<ProjectServiceInput>
+  ): Promise<ProjectService> {
+    const db = readStore();
+    const pIdx = db.projects.findIndex((p) => p.id === projectId);
+    if (pIdx < 0) throw new Error("Proyecto no encontrado");
+    const project = db.projects[pIdx];
+    const sIdx = project.services.findIndex((s) => s.id === serviceId);
+    if (sIdx < 0) throw new Error("Servicio no encontrado");
+    const prev = project.services[sIdx];
+    const updatedSrv: ProjectService = {
+      ...prev,
+      ...(patch.catalogId !== undefined ? { catalogId: patch.catalogId } : {}),
+      ...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
+      ...(patch.qty !== undefined ? { qty: patch.qty } : {}),
+      ...(patch.unit !== undefined ? { unit: patch.unit } : {}),
+      ...(patch.unitPrice !== undefined ? { unitPrice: patch.unitPrice } : {}),
+      ...(patch.workerUnitCost !== undefined
+        ? { workerUnitCost: patch.workerUnitCost }
+        : {}),
+      ...(patch.note !== undefined ? { note: patch.note.trim() } : {}),
+    };
+    const nextServices = [...project.services];
+    nextServices[sIdx] = updatedSrv;
+    db.projects[pIdx] = { ...project, services: nextServices };
+    writeStore(db);
+    return updatedSrv;
   }
 
   async updateProjectServiceStatus(
@@ -311,6 +423,22 @@ export class MockRepository implements AppRepository {
     return updatedSrv;
   }
 
+  async deleteProjectService(projectId: string, serviceId: string): Promise<string> {
+    const db = readStore();
+    const deletedAt = new Date().toISOString();
+    const pIdx = db.projects.findIndex((p) => p.id === projectId);
+    if (pIdx < 0) throw new Error("Proyecto no encontrado");
+    const project = db.projects[pIdx];
+    db.projects[pIdx] = {
+      ...project,
+      services: project.services.map((s) =>
+        s.id === serviceId ? { ...s, deletedAt } : s
+      ),
+    };
+    writeStore(db);
+    return deletedAt;
+  }
+
   async createExpense(input: ExpenseInput): Promise<Expense> {
     const db = readStore();
     const expense: Expense = {
@@ -322,16 +450,40 @@ export class MockRepository implements AppRepository {
       vendor: input.vendor.trim(),
       amount: input.amount,
       date: input.date,
+      deletedAt: null,
     };
     db.expenses = [expense, ...db.expenses];
     writeStore(db);
     return expense;
   }
 
-  async deleteExpense(id: string): Promise<void> {
+  async updateExpense(id: string, input: ExpenseInput): Promise<Expense> {
     const db = readStore();
-    db.expenses = db.expenses.filter((e) => e.id !== id);
+    const idx = db.expenses.findIndex((e) => e.id === id);
+    if (idx < 0) throw new Error("Gasto no encontrado");
+    const updated: Expense = {
+      ...db.expenses[idx],
+      projectId: input.projectId,
+      workerId: input.workerId ?? db.expenses[idx].workerId ?? null,
+      category: input.category,
+      detail: input.detail.trim(),
+      vendor: input.vendor.trim(),
+      amount: input.amount,
+      date: input.date,
+    };
+    db.expenses[idx] = updated;
     writeStore(db);
+    return updated;
+  }
+
+  async deleteExpense(id: string): Promise<string> {
+    const db = readStore();
+    const deletedAt = new Date().toISOString();
+    db.expenses = db.expenses.map((e) =>
+      e.id === id ? { ...e, deletedAt } : e
+    );
+    writeStore(db);
+    return deletedAt;
   }
 
   async createPayment(input: PaymentInput): Promise<Payment> {
@@ -343,16 +495,38 @@ export class MockRepository implements AppRepository {
       date: input.date,
       method: input.method,
       note: input.note.trim(),
+      deletedAt: null,
     };
     db.payments = [payment, ...db.payments];
     writeStore(db);
     return payment;
   }
 
-  async deletePayment(id: string): Promise<void> {
+  async updatePayment(id: string, input: PaymentInput): Promise<Payment> {
     const db = readStore();
-    db.payments = db.payments.filter((p) => p.id !== id);
+    const idx = db.payments.findIndex((p) => p.id === id);
+    if (idx < 0) throw new Error("Cobro no encontrado");
+    const updated: Payment = {
+      ...db.payments[idx],
+      projectId: input.projectId,
+      amount: input.amount,
+      date: input.date,
+      method: input.method,
+      note: input.note.trim(),
+    };
+    db.payments[idx] = updated;
     writeStore(db);
+    return updated;
+  }
+
+  async deletePayment(id: string): Promise<string> {
+    const db = readStore();
+    const deletedAt = new Date().toISOString();
+    db.payments = db.payments.map((p) =>
+      p.id === id ? { ...p, deletedAt } : p
+    );
+    writeStore(db);
+    return deletedAt;
   }
 
   async createWorkOrder(input: WorkOrderInput): Promise<{
@@ -391,6 +565,7 @@ export class MockRepository implements AppRepository {
       serviceIds: input.serviceIds,
       instructions: input.instructions.trim(),
       createdAt: new Date().toISOString(),
+      deletedAt: null,
     };
     db.workOrders = [workOrder, ...db.workOrders];
 
@@ -406,12 +581,85 @@ export class MockRepository implements AppRepository {
         vendor: worker?.fullName ?? "",
         amount: input.agreedLaborCost,
         date: input.scheduledDate,
+        deletedAt: null,
       };
       db.expenses = [createdExpense, ...db.expenses];
     }
 
     writeStore(db);
     return { workOrder, createdExpense, updatedProject };
+  }
+
+  async updateWorkOrder(
+    id: string,
+    patch: Partial<
+      Pick<
+        WorkOrder,
+        "workerId" | "scheduledDate" | "agreedLaborCost" | "status" | "instructions"
+      >
+    >
+  ): Promise<WorkOrder> {
+    const db = readStore();
+    const idx = db.workOrders.findIndex((wo) => wo.id === id);
+    if (idx < 0) throw new Error("Visita no encontrada");
+    const updated: WorkOrder = {
+      ...db.workOrders[idx],
+      ...patch,
+      ...(patch.instructions !== undefined
+        ? { instructions: patch.instructions.trim() }
+        : {}),
+    };
+    db.workOrders[idx] = updated;
+    writeStore(db);
+    return updated;
+  }
+
+  async deleteWorkOrder(id: string): Promise<string> {
+    const db = readStore();
+    const deletedAt = new Date().toISOString();
+    db.workOrders = db.workOrders.map((wo) =>
+      wo.id === id ? { ...wo, deletedAt } : wo
+    );
+    writeStore(db);
+    return deletedAt;
+  }
+
+  async restoreEntity(
+    kind: ArchivedEntityKind,
+    id: string,
+    parentProjectId?: string
+  ): Promise<void> {
+    const db = readStore();
+    if (kind === "client") {
+      db.clients = db.clients.map((c) => (c.id === id ? { ...c, deletedAt: null } : c));
+    } else if (kind === "project") {
+      db.projects = db.projects.map((p) => (p.id === id ? { ...p, deletedAt: null } : p));
+    } else if (kind === "service") {
+      db.projects = db.projects.map((p) => {
+        if (parentProjectId && p.id !== parentProjectId) return p;
+        return {
+          ...p,
+          services: p.services.map((s) => (s.id === id ? { ...s, deletedAt: null } : s)),
+        };
+      });
+    } else if (kind === "expense") {
+      db.expenses = db.expenses.map((e) => (e.id === id ? { ...e, deletedAt: null } : e));
+    } else if (kind === "payment") {
+      db.payments = db.payments.map((p) => (p.id === id ? { ...p, deletedAt: null } : p));
+    } else if (kind === "catalog") {
+      db.catalog = db.catalog.map((c) =>
+        c.id === id ? { ...c, active: true, deletedAt: null } : c
+      );
+    } else if (kind === "worker") {
+      db.workers = db.workers.map((w) =>
+        w.id === id ? { ...w, active: true, deletedAt: null } : w
+      );
+    } else if (kind === "workOrder") {
+      db.workOrders = db.workOrders.map((wo) =>
+        wo.id === id ? { ...wo, deletedAt: null } : wo
+      );
+    }
+    writeStore(db);
   }
 
   async updateSettings(patch: Partial<AppSettings>): Promise<AppSettings> {

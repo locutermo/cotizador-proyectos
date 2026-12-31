@@ -14,6 +14,7 @@ function resolveTitle(pathname: string): string {
   if (pathname.startsWith("/cobros")) return "Cobros";
   if (pathname.startsWith("/reportes")) return "Reportes";
   if (pathname.startsWith("/ajustes")) return "Servicios y maestros";
+  if (pathname.startsWith("/configuracion")) return "Configuración";
   return "Luis Carrasco";
 }
 

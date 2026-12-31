@@ -44,13 +44,33 @@ export function ProjectDrawer() {
     pendingProjectDraft,
     setPendingProjectDraft,
     createProject,
+    updateProject,
     createCatalogItem,
     showToast,
   } = useApp();
 
   const isOpen = drawer?.type === "project";
+  const editingProject = drawer?.editId
+    ? snapshot.projects.find((p) => p.id === drawer.editId)
+    : undefined;
+  const isEditing = Boolean(editingProject);
 
   const initialState = React.useMemo(() => {
+    if (editingProject) {
+      return {
+        clientId: editingProject.clientId,
+        title: editingProject.title,
+        address: editingProject.address,
+        commune: editingProject.commune,
+        startDate: editingProject.startDate,
+        estimatedEndDate: editingProject.estimatedEndDate,
+        reservePct: editingProject.reservePct,
+        advancePayment: 0,
+        notes: editingProject.notes,
+        services: [] as DraftServiceRow[],
+      };
+    }
+
     if (pendingProjectDraft) {
       return {
         clientId: pendingProjectDraft.clientId,
@@ -61,6 +81,7 @@ export function ProjectDrawer() {
         estimatedEndDate: pendingProjectDraft.estimatedEndDate,
         reservePct: pendingProjectDraft.reservePct,
         advancePayment: pendingProjectDraft.advancePayment,
+        notes: "",
         services: pendingProjectDraft.services.map((s, idx) => ({
           rowKey: `restored-${idx}`,
           catalogId: s.catalogId,
@@ -90,6 +111,7 @@ export function ProjectDrawer() {
       estimatedEndDate: addDaysIsoDate(start, 4),
       reservePct: snapshot.settings.defaultReservePct,
       advancePayment: 0,
+      notes: "",
       services: [
         {
           rowKey: "row-0",
@@ -105,6 +127,7 @@ export function ProjectDrawer() {
       ],
     };
   }, [
+    editingProject,
     pendingProjectDraft,
     drawer?.clientId,
     snapshot.clients,
@@ -126,6 +149,7 @@ export function ProjectDrawer() {
   const [advancePayment, setAdvancePayment] = React.useState(
     () => initialState.advancePayment
   );
+  const [notes, setNotes] = React.useState(() => initialState.notes);
   const [services, setServices] = React.useState<DraftServiceRow[]>(
     () => initialState.services
   );
@@ -134,12 +158,11 @@ export function ProjectDrawer() {
 
   const priceInputRefs = React.useRef<Record<string, HTMLInputElement | null>>({});
 
-  // Clear restored stashed draft after mount
   React.useEffect(() => {
-    if (pendingProjectDraft) {
+    if (!isEditing && pendingProjectDraft) {
       setPendingProjectDraft(null);
     }
-  }, [pendingProjectDraft, setPendingProjectDraft]);
+  }, [isEditing, pendingProjectDraft, setPendingProjectDraft]);
 
   const selectedClient = snapshot.clients.find((c) => c.id === clientId);
 
@@ -170,6 +193,7 @@ export function ProjectDrawer() {
   const days = daysBetween(startDate, estimatedEndDate);
 
   const stashDraftForClientCreation = (prefillName: string) => {
+    if (isEditing) return;
     const draft: PendingProjectDraft = {
       clientId,
       title,
@@ -198,11 +222,13 @@ export function ProjectDrawer() {
 
   const handleSelectClient = (nextId: string) => {
     setClientId(nextId);
-    const nextClient = snapshot.clients.find((c) => c.id === nextId);
-    if (nextClient) {
-      const isContractor = nextClient.kind === "contratista";
-      setAddress(isContractor ? "" : nextClient.address);
-      setCommune(isContractor ? "" : nextClient.commune);
+    if (!isEditing) {
+      const nextClient = snapshot.clients.find((c) => c.id === nextId);
+      if (nextClient) {
+        const isContractor = nextClient.kind === "contratista";
+        setAddress(isContractor ? "" : nextClient.address);
+        setCommune(isContractor ? "" : nextClient.commune);
+      }
     }
     setErrors((prev) => ({ ...prev, clientId: "" }));
   };
@@ -278,6 +304,36 @@ export function ProjectDrawer() {
   };
 
   const handleSave = async () => {
+    if (editingProject) {
+      const nextErrors: Record<string, string> = {};
+      if (!clientId) nextErrors.clientId = "Selecciona un cliente";
+      if (title.trim().length < 2)
+        nextErrors.title = "Ingresa el nombre de la obra";
+      if (Object.keys(nextErrors).length > 0) {
+        setErrors(nextErrors);
+        return;
+      }
+
+      setSaving(true);
+      try {
+        await updateProject(editingProject.id, {
+          clientId,
+          title,
+          address,
+          commune,
+          startDate,
+          estimatedEndDate,
+          reservePct: Math.max(0, Math.min(50, reservePct || 0)),
+          notes,
+        });
+        closeDrawer();
+        showToast("Proyecto actualizado");
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+
     const parsed = projectInputSchema.safeParse({
       clientId,
       title,
@@ -287,7 +343,7 @@ export function ProjectDrawer() {
       estimatedEndDate,
       reservePct,
       advancePayment,
-      notes: "",
+      notes,
       services: services.map((s) => ({
         catalogId: s.catalogId,
         name: s.name,
@@ -322,45 +378,47 @@ export function ProjectDrawer() {
   return (
     <Drawer
       open={isOpen}
-      title="Nuevo proyecto"
+      title={isEditing ? "Editar proyecto" : "Nuevo proyecto"}
       onClose={closeDrawer}
-      widthClass="max-w-[700px]"
+      widthClass={isEditing ? "max-w-[540px]" : "max-w-[700px]"}
       summary={
-        <div className="flex items-baseline gap-4 flex-wrap">
-          <div>
-            <div className="text-xs text-[var(--muted-foreground)]">Total</div>
-            <div className="text-base font-semibold tabular-nums">
-              {formatMoney(total)}
+        isEditing ? undefined : (
+          <div className="flex items-baseline gap-4 flex-wrap">
+            <div>
+              <div className="text-xs text-[var(--muted-foreground)]">Total</div>
+              <div className="text-base font-semibold tabular-nums">
+                {formatMoney(total)}
+              </div>
             </div>
-          </div>
-          {laborEst > 0 && (
+            {laborEst > 0 && (
+              <div className="hidden sm:block">
+                <div className="text-xs text-[var(--muted-foreground)]">
+                  Maestro est.
+                </div>
+                <div className="text-[13px] tabular-nums">
+                  {formatMoney(laborEst)}
+                </div>
+              </div>
+            )}
+            <div className="hidden sm:block">
+              <div className="text-xs text-[var(--muted-foreground)]">Reserva</div>
+              <div className="text-[13px] tabular-nums">{formatMoney(reserve)}</div>
+            </div>
             <div className="hidden sm:block">
               <div className="text-xs text-[var(--muted-foreground)]">
-                Maestro est.
+                {laborEst > 0 ? "Te quedaría" : "Saldo"}
               </div>
-              <div className="text-[13px] tabular-nums">
-                {formatMoney(laborEst)}
+              <div
+                className="text-[13px] tabular-nums font-medium"
+                style={laborEst > 0 ? { color: "var(--success)" } : undefined}
+              >
+                {formatMoney(
+                  laborEst > 0 ? estNet : Math.max(0, total - (advancePayment || 0))
+                )}
               </div>
-            </div>
-          )}
-          <div className="hidden sm:block">
-            <div className="text-xs text-[var(--muted-foreground)]">Reserva</div>
-            <div className="text-[13px] tabular-nums">{formatMoney(reserve)}</div>
-          </div>
-          <div className="hidden sm:block">
-            <div className="text-xs text-[var(--muted-foreground)]">
-              {laborEst > 0 ? "Te quedaría" : "Saldo"}
-            </div>
-            <div
-              className="text-[13px] tabular-nums font-medium"
-              style={laborEst > 0 ? { color: "var(--success)" } : undefined}
-            >
-              {formatMoney(
-                laborEst > 0 ? estNet : Math.max(0, total - (advancePayment || 0))
-              )}
             </div>
           </div>
-        </div>
+        )
       }
       actions={
         <>
@@ -368,7 +426,7 @@ export function ProjectDrawer() {
             Cancelar
           </Button>
           <Button variant="primary" disabled={saving} onClick={handleSave}>
-            Crear proyecto
+            {isEditing ? "Guardar cambios" : "Crear proyecto"}
           </Button>
         </>
       }
@@ -384,12 +442,15 @@ export function ProjectDrawer() {
           displayValue={selectedClient?.fullName ?? ""}
           options={clientOptions}
           placeholder="Buscar o registrar cliente..."
-          creatable
+          creatable={!isEditing}
           createPrefix="Nuevo cliente"
           invalid={Boolean(errors.clientId)}
           onSelect={(opt) => handleSelectClient(opt.id)}
           onCreate={(name) => stashDraftForClientCreation(name)}
         />
+        {errors.clientId ? (
+          <div className="text-xs text-[var(--error)]">{errors.clientId}</div>
+        ) : null}
         {selectedClient && (
           <div className="text-xs text-[var(--muted-foreground)]">
             {selectedClient.phone}
@@ -454,7 +515,11 @@ export function ProjectDrawer() {
           <Field
             id="pj-end"
             label="Término estimado"
-            hint={days > 0 ? `${days} ${days === 1 ? "día" : "días"}` : "Revisa las fechas"}
+            hint={
+              days > 0
+                ? `${days} ${days === 1 ? "día" : "días"}`
+                : "Revisa las fechas"
+            }
           >
             <TextInput
               id="pj-end"
@@ -464,221 +529,268 @@ export function ProjectDrawer() {
             />
           </Field>
         </div>
-      </div>
 
-      {/* Servicios */}
-      <div className="space-y-3 pt-5 border-t border-[var(--border)]">
-        <div className="flex items-baseline justify-between gap-2 flex-wrap">
-          <span className="text-xs font-semibold text-[var(--muted-foreground)]">
-            Servicios
-          </span>
-          <span className="text-xs text-[var(--muted-foreground)]">
-            Escribe para buscar o crear uno nuevo
-          </span>
-        </div>
-
-        <div className="hidden sm:grid grid-cols-12 gap-2 text-xs text-[var(--muted-foreground)] px-3">
-          <div className="col-span-4">Servicio</div>
-          <div className="col-span-2">Cantidad</div>
-          <div className="col-span-3">Cobro unit.</div>
-          <div className="col-span-2 text-right">Subtotal</div>
-        </div>
-
-        {services.map((row, idx) => {
-          const cat = row.catalogId
-            ? snapshot.catalog.find((c) => c.id === row.catalogId)
-            : undefined;
-          const diffRef = Boolean(
-            cat && cat.referencePrice > 0 && row.unitPrice !== cat.referencePrice
-          );
-
-          return (
-            <div
-              key={row.rowKey}
-              className="rounded-md border border-[var(--border)] p-3 space-y-2.5"
-            >
-              <div className="grid grid-cols-12 gap-2 items-start">
-                <div className="col-span-10 sm:col-span-4">
-                  <label className="block sm:hidden text-xs font-medium mb-1.5">
-                    Servicio
-                  </label>
-                  <Combobox
-                    id={`svc-cb-${idx}`}
-                    value={row.catalogId ?? ""}
-                    displayValue={row.name}
-                    options={catalogOptions}
-                    placeholder="Buscar o crear servicio..."
-                    creatable
-                    createPrefix="Crear servicio"
-                    unitOptions={SERVICE_UNITS}
-                    defaultUnit="m²"
-                    onSelect={(opt) => handleSelectCatalog(idx, opt.id)}
-                    onCreate={(name, unit) => handleCreateService(idx, name, unit)}
-                  />
-                </div>
-
-                <div className="col-span-2 sm:col-span-1 sm:order-last pt-6 sm:pt-0 h-10 sm:h-9 flex items-center justify-end">
-                  {services.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveRow(idx)}
-                      aria-label="Quitar servicio"
-                      className="w-9 h-9 sm:w-8 sm:h-8 rounded-md flex items-center justify-center text-[var(--muted-foreground)] hover:bg-[var(--surface-hover)] hover:text-[var(--foreground)] cursor-pointer"
-                    >
-                      <X size={15} />
-                    </button>
-                  )}
-                </div>
-
-                <div className="col-span-5 sm:col-span-2">
-                  <label className="block sm:hidden text-xs font-medium mb-1.5">
-                    Cantidad
-                  </label>
-                  <div className="relative">
-                    <TextInput
-                      inputMode="decimal"
-                      aria-label="Cantidad"
-                      value={row.qtyInput}
-                      onChange={(e) => {
-                        const raw = e.target.value;
-                        const numVal =
-                          parseFloat(raw.replace(/\./g, "").replace(",", ".")) || 0;
-                        updateRow(idx, { qtyInput: raw, qty: numVal });
-                      }}
-                      className="tabular-nums pr-11"
-                    />
-                    <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-[var(--muted-foreground)]">
-                      {row.unit}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="col-span-7 sm:col-span-3">
-                  <label className="block sm:hidden text-xs font-medium mb-1.5">
-                    Cobro unit.
-                  </label>
-                  <MoneyInput
-                    ref={(el) => {
-                      priceInputRefs.current[row.rowKey] = el;
-                    }}
-                    value={row.unitPrice}
-                    ariaLabel="Cobro unitario"
-                    invalid={Boolean(errors.total) && idx === 0}
-                    onChange={(amt) => {
-                      updateRow(idx, { unitPrice: amt });
-                      setErrors((prev) => ({ ...prev, total: "" }));
-                    }}
-                  />
-                  {diffRef && cat && (
-                    <div className="text-xs text-[var(--muted-foreground)] mt-1">
-                      Ref. {formatMoney(cat.referencePrice)} ·{" "}
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateRow(idx, { unitPrice: cat.referencePrice })
-                        }
-                        className="underline hover:text-[var(--foreground)] cursor-pointer"
-                      >
-                        usar
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                <div className="col-span-12 sm:col-span-2 flex items-center justify-between sm:justify-end sm:h-9 pt-1 sm:pt-0 border-t border-[var(--border)] sm:border-0">
-                  <span className="text-xs text-[var(--muted-foreground)] sm:hidden">
-                    Subtotal
-                  </span>
-                  <div className="tabular-nums text-[13px] font-medium">
-                    {formatMoney(serviceSubtotal(row))}
-                  </div>
-                </div>
+        {isEditing ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+            <Field id="pj-reserve-edit" label="Reserva para arreglos">
+              <div className="relative">
+                <TextInput
+                  id="pj-reserve-edit"
+                  type="number"
+                  min={0}
+                  max={50}
+                  value={reservePct}
+                  onChange={(e) => setReservePct(Number(e.target.value) || 0)}
+                  className="tabular-nums pr-8"
+                />
+                <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-[var(--muted-foreground)]">
+                  %
+                </span>
               </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                <div className="sm:col-span-5">
-                  <MoneyInput
-                    value={row.workerUnitCost}
-                    ariaLabel="Pago maestro por unidad"
-                    placeholder={`Pago maestro / ${row.unit} (opcional)`}
-                    onChange={(amt) => updateRow(idx, { workerUnitCost: amt })}
-                  />
-                  {cat && cat.referenceWorkerCost > 0 && row.workerUnitCost === 0 ? (
-                    <div className="text-xs text-[var(--muted-foreground)] mt-1">
-                      Si subcontratas ·{" "}
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateRow(idx, {
-                            workerUnitCost: cat.referenceWorkerCost,
-                          })
-                        }
-                        className="underline hover:text-[var(--foreground)] cursor-pointer"
-                      >
-                        usar ref. {formatMoney(cat.referenceWorkerCost)}/{row.unit}
-                      </button>
-                    </div>
-                  ) : row.workerUnitCost > 0 ? (
-                    <div className="text-xs text-[var(--muted-foreground)] mt-1 tabular-nums">
-                      Pago maestro: {formatMoney(serviceEstimatedLabor(row))}
-                    </div>
-                  ) : null}
-                </div>
-
-                <div className="sm:col-span-7">
-                  <TextInput
-                    placeholder="Indicaciones para el maestro (opcional)"
-                    value={row.note}
-                    onChange={(e) => updateRow(idx, { note: e.target.value })}
-                  />
-                </div>
-              </div>
-            </div>
-          );
-        })}
-
-        {errors.total && (
-          <div className="text-xs text-[var(--error)]">{errors.total}</div>
-        )}
-
-        <Button variant="outline" size="sm" onClick={handleAddRow}>
-          <Plus size={14} />
-          Agregar servicio
-        </Button>
-      </div>
-
-      {/* Cobro */}
-      <div className="space-y-3 pt-5 border-t border-[var(--border)]">
-        <div className="text-xs font-semibold text-[var(--muted-foreground)]">
-          Cobro
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <Field id="pj-reserve" label="Reserva para arreglos">
-            <div className="relative">
+            </Field>
+            <Field id="pj-notes-edit" label="Notas" optional>
               <TextInput
-                id="pj-reserve"
-                type="number"
-                min={0}
-                max={50}
-                value={reservePct}
-                onChange={(e) => setReservePct(Number(e.target.value) || 0)}
-                className="tabular-nums pr-8"
+                id="pj-notes-edit"
+                value={notes}
+                placeholder="Horario de acceso, observaciones..."
+                onChange={(e) => setNotes(e.target.value)}
               />
-              <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-[var(--muted-foreground)]">
-                %
+            </Field>
+          </div>
+        ) : null}
+      </div>
+
+      {/* Servicios & Cobro (solo al crear; en edición se gestionan dentro del proyecto) */}
+      {!isEditing ? (
+        <>
+          <div className="space-y-3 pt-5 border-t border-[var(--border)]">
+            <div className="flex items-baseline justify-between gap-2 flex-wrap">
+              <span className="text-xs font-semibold text-[var(--muted-foreground)]">
+                Servicios
+              </span>
+              <span className="text-xs text-[var(--muted-foreground)]">
+                Escribe para buscar o crear uno nuevo
               </span>
             </div>
-          </Field>
 
-          <Field id="pj-advance" label="Abono recibido" optional>
-            <MoneyInput
-              id="pj-advance"
-              value={advancePayment}
-              onChange={setAdvancePayment}
-            />
-          </Field>
-        </div>
-      </div>
+            <div className="hidden sm:grid grid-cols-12 gap-2 text-xs text-[var(--muted-foreground)] px-3">
+              <div className="col-span-4">Servicio</div>
+              <div className="col-span-2">Cantidad</div>
+              <div className="col-span-3">Cobro unit.</div>
+              <div className="col-span-2 text-right">Subtotal</div>
+            </div>
+
+            {services.map((row, idx) => {
+              const cat = row.catalogId
+                ? snapshot.catalog.find((c) => c.id === row.catalogId)
+                : undefined;
+              const diffRef = Boolean(
+                cat &&
+                  cat.referencePrice > 0 &&
+                  row.unitPrice !== cat.referencePrice
+              );
+
+              return (
+                <div
+                  key={row.rowKey}
+                  className="rounded-md border border-[var(--border)] p-3 space-y-2.5"
+                >
+                  <div className="grid grid-cols-12 gap-2 items-start">
+                    <div className="col-span-10 sm:col-span-4">
+                      <label className="block sm:hidden text-xs font-medium mb-1.5">
+                        Servicio
+                      </label>
+                      <Combobox
+                        id={`svc-cb-${idx}`}
+                        value={row.catalogId ?? ""}
+                        displayValue={row.name}
+                        options={catalogOptions}
+                        placeholder="Buscar o crear servicio..."
+                        creatable
+                        createPrefix="Crear servicio"
+                        unitOptions={SERVICE_UNITS}
+                        defaultUnit="m²"
+                        onSelect={(opt) => handleSelectCatalog(idx, opt.id)}
+                        onCreate={(name, unit) =>
+                          handleCreateService(idx, name, unit)
+                        }
+                      />
+                    </div>
+
+                    <div className="col-span-2 sm:col-span-1 sm:order-last pt-6 sm:pt-0 h-10 sm:h-9 flex items-center justify-end">
+                      {services.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveRow(idx)}
+                          aria-label="Quitar servicio"
+                          className="w-9 h-9 sm:w-8 sm:h-8 rounded-md flex items-center justify-center text-[var(--muted-foreground)] hover:bg-[var(--surface-hover)] hover:text-[var(--foreground)] cursor-pointer"
+                        >
+                          <X size={15} />
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="col-span-5 sm:col-span-2">
+                      <label className="block sm:hidden text-xs font-medium mb-1.5">
+                        Cantidad
+                      </label>
+                      <div className="relative">
+                        <TextInput
+                          inputMode="decimal"
+                          aria-label="Cantidad"
+                          value={row.qtyInput}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            const numVal =
+                              parseFloat(
+                                raw.replace(/\./g, "").replace(",", ".")
+                              ) || 0;
+                            updateRow(idx, { qtyInput: raw, qty: numVal });
+                          }}
+                          className="tabular-nums pr-11"
+                        />
+                        <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-[var(--muted-foreground)]">
+                          {row.unit}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="col-span-7 sm:col-span-3">
+                      <label className="block sm:hidden text-xs font-medium mb-1.5">
+                        Cobro unit.
+                      </label>
+                      <MoneyInput
+                        ref={(el) => {
+                          priceInputRefs.current[row.rowKey] = el;
+                        }}
+                        value={row.unitPrice}
+                        ariaLabel="Cobro unitario"
+                        invalid={Boolean(errors.total) && idx === 0}
+                        onChange={(amt) => {
+                          updateRow(idx, { unitPrice: amt });
+                          setErrors((prev) => ({ ...prev, total: "" }));
+                        }}
+                      />
+                      {diffRef && cat && (
+                        <div className="text-xs text-[var(--muted-foreground)] mt-1">
+                          Ref. {formatMoney(cat.referencePrice)} ·{" "}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateRow(idx, { unitPrice: cat.referencePrice })
+                            }
+                            className="underline hover:text-[var(--foreground)] cursor-pointer"
+                          >
+                            usar
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="col-span-12 sm:col-span-2 flex items-center justify-between sm:justify-end sm:h-9 pt-1 sm:pt-0 border-t border-[var(--border)] sm:border-0">
+                      <span className="text-xs text-[var(--muted-foreground)] sm:hidden">
+                        Subtotal
+                      </span>
+                      <div className="tabular-nums text-[13px] font-medium">
+                        {formatMoney(serviceSubtotal(row))}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                    <div className="sm:col-span-5">
+                      <MoneyInput
+                        value={row.workerUnitCost}
+                        ariaLabel="Pago maestro por unidad"
+                        placeholder={`Pago maestro / ${row.unit} (opcional)`}
+                        onChange={(amt) =>
+                          updateRow(idx, { workerUnitCost: amt })
+                        }
+                      />
+                      {cat &&
+                      cat.referenceWorkerCost > 0 &&
+                      row.workerUnitCost === 0 ? (
+                        <div className="text-xs text-[var(--muted-foreground)] mt-1">
+                          Si subcontratas ·{" "}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateRow(idx, {
+                                workerUnitCost: cat.referenceWorkerCost,
+                              })
+                            }
+                            className="underline hover:text-[var(--foreground)] cursor-pointer"
+                          >
+                            usar ref. {formatMoney(cat.referenceWorkerCost)}/
+                            {row.unit}
+                          </button>
+                        </div>
+                      ) : row.workerUnitCost > 0 ? (
+                        <div className="text-xs text-[var(--muted-foreground)] mt-1 tabular-nums">
+                          Pago maestro: {formatMoney(serviceEstimatedLabor(row))}
+                        </div>
+                      ) : null}
+                    </div>
+
+                    <div className="sm:col-span-7">
+                      <TextInput
+                        placeholder="Indicaciones para el maestro (opcional)"
+                        value={row.note}
+                        onChange={(e) =>
+                          updateRow(idx, { note: e.target.value })
+                        }
+                      />
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+
+            {errors.total && (
+              <div className="text-xs text-[var(--error)]">{errors.total}</div>
+            )}
+
+            <Button variant="outline" size="sm" onClick={handleAddRow}>
+              <Plus size={14} />
+              Agregar servicio
+            </Button>
+          </div>
+
+          <div className="space-y-3 pt-5 border-t border-[var(--border)]">
+            <div className="text-xs font-semibold text-[var(--muted-foreground)]">
+              Cobro
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <Field id="pj-reserve" label="Reserva para arreglos">
+                <div className="relative">
+                  <TextInput
+                    id="pj-reserve"
+                    type="number"
+                    min={0}
+                    max={50}
+                    value={reservePct}
+                    onChange={(e) =>
+                      setReservePct(Number(e.target.value) || 0)
+                    }
+                    className="tabular-nums pr-8"
+                  />
+                  <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-[var(--muted-foreground)]">
+                    %
+                  </span>
+                </div>
+              </Field>
+
+              <Field id="pj-advance" label="Abono recibido" optional>
+                <MoneyInput
+                  id="pj-advance"
+                  value={advancePayment}
+                  onChange={setAdvancePayment}
+                />
+              </Field>
+            </div>
+          </div>
+        </>
+      ) : null}
     </Drawer>
   );
 }

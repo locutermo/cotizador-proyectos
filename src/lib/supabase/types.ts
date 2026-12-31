@@ -26,6 +26,7 @@ export interface DbClientRow {
   default_commune: string;
   notes: string;
   created_at: string;
+  deleted_at: string | null;
 }
 
 export interface DbServiceCatalogRow {
@@ -36,6 +37,7 @@ export interface DbServiceCatalogRow {
   reference_unit_price_clp: number;
   reference_worker_cost_clp: number;
   active: boolean;
+  deleted_at: string | null;
 }
 
 export interface DbWorkerRow {
@@ -46,6 +48,7 @@ export interface DbWorkerRow {
   specialty: string;
   daily_rate_clp: number;
   active: boolean;
+  deleted_at: string | null;
 }
 
 export interface DbProjectRow {
@@ -65,6 +68,7 @@ export interface DbProjectRow {
   default_worker_id: string | null;
   notes: string;
   created_at: string;
+  deleted_at: string | null;
 }
 
 export interface DbProjectServiceRow {
@@ -80,6 +84,7 @@ export interface DbProjectServiceRow {
   status: ServiceStatus;
   description_for_worker: string;
   sort_order: number;
+  deleted_at: string | null;
 }
 
 export interface DbExpenseRow {
@@ -93,6 +98,7 @@ export interface DbExpenseRow {
   amount_clp: number;
   expense_date: string;
   receipt_url: string | null;
+  deleted_at: string | null;
 }
 
 export interface DbPaymentRow {
@@ -103,6 +109,7 @@ export interface DbPaymentRow {
   payment_date: string;
   method: PaymentMethod;
   notes: string;
+  deleted_at: string | null;
 }
 
 export interface DbWorkOrderRow {
@@ -115,5 +122,6 @@ export interface DbWorkOrderRow {
   status: WorkOrderStatus;
   instructions: string;
   created_at: string;
+  deleted_at: string | null;
   work_order_services?: { project_service_id: string }[];
 }

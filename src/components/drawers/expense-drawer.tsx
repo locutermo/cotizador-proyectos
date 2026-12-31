@@ -34,37 +34,56 @@ const CATEGORY_OPTIONS = (
 }));
 
 export function ExpenseDrawer() {
-  const { snapshot, drawer, closeDrawer, createExpense, showToast } = useApp();
+  const {
+    snapshot,
+    drawer,
+    closeDrawer,
+    createExpense,
+    updateExpense,
+    showToast,
+  } = useApp();
   const isOpen = drawer?.type === "expense";
+
+  const editingExpense = drawer?.editId
+    ? snapshot.expenses.find((e) => e.id === drawer.editId)
+    : undefined;
+  const isEditing = Boolean(editingExpense);
 
   const [projectId, setProjectId] = React.useState(
     () =>
+      editingExpense?.projectId ||
       drawer?.projectId ||
       snapshot.projects.find((p) => p.status === "en_curso")?.id ||
       snapshot.projects[0]?.id ||
       ""
   );
   const [category, setCategory] = React.useState<ExpenseCategory>(
-    () => drawer?.expenseCategory ?? "materiales"
+    () => editingExpense?.category ?? drawer?.expenseCategory ?? "materiales"
   );
-  const [amount, setAmount] = React.useState(0);
-  const [detail, setDetail] = React.useState("");
-  const [vendor, setVendor] = React.useState("");
-  const [date, setDate] = React.useState(() => todayIsoDate());
+  const [amount, setAmount] = React.useState(() => editingExpense?.amount ?? 0);
+  const [detail, setDetail] = React.useState(() => editingExpense?.detail ?? "");
+  const [vendor, setVendor] = React.useState(() => editingExpense?.vendor ?? "");
+  const [date, setDate] = React.useState(
+    () => editingExpense?.date ?? todayIsoDate()
+  );
   const [errors, setErrors] = React.useState<Record<string, string>>({});
   const [saving, setSaving] = React.useState(false);
 
+  const baseExpenses = React.useMemo(
+    () =>
+      editingExpense
+        ? snapshot.expenses.filter((e) => e.id !== editingExpense.id)
+        : snapshot.expenses,
+    [snapshot.expenses, editingExpense]
+  );
+
   const selectedProject = snapshot.projects.find((p) => p.id === projectId);
   const projectFin = selectedProject
-    ? calculateProjectFinancials(
-        selectedProject,
-        snapshot.expenses,
-        snapshot.payments
-      )
+    ? calculateProjectFinancials(selectedProject, baseExpenses, snapshot.payments)
     : null;
   const warrantyFund = calculateWarrantyFund(
     snapshot.projects,
-    snapshot.expenses,
+    baseExpenses,
     snapshot.payments
   );
 
@@ -96,9 +115,15 @@ export function ExpenseDrawer() {
 
     setSaving(true);
     try {
-      await createExpense(parsed.data);
-      closeDrawer();
-      showToast(`Gasto de ${formatMoney(parsed.data.amount)} guardado`);
+      if (editingExpense) {
+        await updateExpense(editingExpense.id, parsed.data);
+        closeDrawer();
+        showToast("Gasto actualizado");
+      } else {
+        await createExpense(parsed.data);
+        closeDrawer();
+        showToast(`Gasto de ${formatMoney(parsed.data.amount)} guardado`);
+      }
     } finally {
       setSaving(false);
     }
@@ -107,7 +132,7 @@ export function ExpenseDrawer() {
   return (
     <Drawer
       open={isOpen}
-      title="Registrar gasto"
+      title={isEditing ? "Editar gasto" : "Registrar gasto"}
       onClose={closeDrawer}
       widthClass="max-w-[480px]"
       summary={
@@ -130,7 +155,7 @@ export function ExpenseDrawer() {
             Cancelar
           </Button>
           <Button variant="primary" disabled={saving} onClick={handleSave}>
-            Guardar gasto
+            {isEditing ? "Guardar cambios" : "Guardar gasto"}
           </Button>
         </>
       }

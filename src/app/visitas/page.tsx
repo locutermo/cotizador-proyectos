@@ -2,7 +2,16 @@
 
 import * as React from "react";
 import { useSearchParams } from "next/navigation";
-import { Check, Copy, MapPin, Phone, Warning } from "@/components/icons";
+import {
+  Check,
+  Copy,
+  MapPin,
+  PencilSimple,
+  Phone,
+  Trash,
+  Warning,
+  X,
+} from "@/components/icons";
 import { SERVICE_STATUS_META } from "@/components/shared/domain-meta";
 import { WhatsAppButton } from "@/components/shared/whatsapp-button";
 import { Button } from "@/components/ui/button";
@@ -25,12 +34,19 @@ import {
   formatQty,
   formatShortDate,
 } from "@/domain/finance";
-import type { Project } from "@/domain/types";
+import type { Project, WorkOrder, WorkOrderStatus } from "@/domain/types";
 import {
   buildWorkerWhatsAppMessage,
   calculateSuggestedVisitPay,
 } from "@/domain/work-orders";
 import { addDaysIsoDate, todayIsoDate } from "@/lib/utils";
+
+const WORK_ORDER_STATUS_LABELS: Record<WorkOrderStatus, string> = {
+  programada: "Programada",
+  en_terreno: "En terreno",
+  completada: "Completada",
+  cancelada: "Cancelada",
+};
 
 function VisitasWorkspace({
   project,
@@ -39,7 +55,16 @@ function VisitasWorkspace({
   project: Project;
   onChangeProject: (projectId: string) => void;
 }) {
-  const { snapshot, createWorker, createWorkOrder, showToast } = useApp();
+  const {
+    snapshot,
+    rawSnapshot,
+    createWorker,
+    createWorkOrder,
+    updateWorkOrder,
+    deleteWorkOrder,
+    confirm,
+    showToast,
+  } = useApp();
 
   const initialSelection = React.useMemo(() => {
     const map: Record<string, boolean> = {};
@@ -71,7 +96,15 @@ function VisitasWorkspace({
   const [copied, setCopied] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
 
-  const client = snapshot.clients.find((c) => c.id === project.clientId);
+  const [editingOrderId, setEditingOrderId] = React.useState<string | null>(
+    null
+  );
+  const [editOrderDate, setEditOrderDate] = React.useState("");
+  const [editOrderPay, setEditOrderPay] = React.useState(0);
+
+  const client =
+    snapshot.clients.find((c) => c.id === project.clientId) ??
+    rawSnapshot.clients.find((c) => c.id === project.clientId);
   const selectedWorker =
     snapshot.workers.find((w) => w.id === workerId) ?? snapshot.workers[0];
 
@@ -85,9 +118,22 @@ function VisitasWorkspace({
     [snapshot.workers]
   );
 
+  const workerMap = React.useMemo(
+    () => new Map(rawSnapshot.workers.map((w) => [w.id, w.fullName])),
+    [rawSnapshot.workers]
+  );
+
   const clientMap = React.useMemo(
-    () => new Map(snapshot.clients.map((c) => [c.id, c.fullName])),
-    [snapshot.clients]
+    () => new Map(rawSnapshot.clients.map((c) => [c.id, c.fullName])),
+    [rawSnapshot.clients]
+  );
+
+  const projectOrders = React.useMemo(
+    () =>
+      snapshot.workOrders
+        .filter((wo) => wo.projectId === project.id)
+        .sort((a, b) => b.scheduledDate.localeCompare(a.scheduledDate)),
+    [snapshot.workOrders, project.id]
   );
 
   const pendingServices = project.services.filter(
@@ -172,6 +218,35 @@ function VisitasWorkspace({
     }
   };
 
+  const startEditOrder = (wo: WorkOrder) => {
+    setEditingOrderId(wo.id);
+    setEditOrderDate(wo.scheduledDate);
+    setEditOrderPay(wo.agreedLaborCost);
+  };
+
+  const saveEditOrder = async (woId: string) => {
+    await updateWorkOrder(woId, {
+      scheduledDate: editOrderDate,
+      agreedLaborCost: editOrderPay,
+    });
+    setEditingOrderId(null);
+    showToast("Visita actualizada");
+  };
+
+  const handleDeleteOrder = async (wo: WorkOrder) => {
+    const workerName = workerMap.get(wo.workerId) ?? "el maestro";
+    const ok = await confirm({
+      title: "Eliminar visita",
+      description: `Se archivará la visita con ${workerName} del ${formatShortDate(wo.scheduledDate)}. Podrás restaurarla desde Configuración.`,
+      confirmLabel: "Eliminar",
+      variant: "danger",
+    });
+    if (!ok) return;
+    await deleteWorkOrder(wo.id);
+    if (editingOrderId === wo.id) setEditingOrderId(null);
+    showToast("Visita eliminada");
+  };
+
   return (
     <div>
       <PageHeader
@@ -198,104 +273,230 @@ function VisitasWorkspace({
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 items-start">
-        <Panel className="overflow-hidden lg:col-span-3">
-          <div className="p-4 border-b border-[var(--border)]">
-            <div className="text-[13px] font-semibold">{project.title}</div>
-            <div className="mt-1.5 flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-[var(--muted-foreground)]">
-              <span className="inline-flex items-center gap-1.5">
-                <MapPin size={14} />
-                {project.address}, {project.commune}
-              </span>
-              {client && (
+        <div className="lg:col-span-3 space-y-4">
+          <Panel className="overflow-hidden">
+            <div className="p-4 border-b border-[var(--border)]">
+              <div className="text-[13px] font-semibold">{project.title}</div>
+              <div className="mt-1.5 flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-[var(--muted-foreground)]">
                 <span className="inline-flex items-center gap-1.5">
-                  <Phone size={14} />
-                  {client.fullName} · {client.phone}
+                  <MapPin size={14} />
+                  {project.address}, {project.commune}
                 </span>
-              )}
-            </div>
-          </div>
-
-          {unselectedPending.length > 0 && (
-            <div
-              className="px-4 py-3 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)]"
-              style={{ backgroundColor: "var(--warning-soft)" }}
-            >
-              <div className="flex items-start gap-2 text-[13px]">
-                <Warning
-                  size={16}
-                  weight="duotone"
-                  style={{ color: "var(--warning)" }}
-                  className="mt-0.5 shrink-0"
-                />
-                <span>
-                  {unselectedPending.length === 1
-                    ? "Queda 1 servicio"
-                    : `Quedan ${unselectedPending.length} servicios`}{" "}
-                  de esta dirección fuera de la visita. El maestro tendría que
-                  volver otro día.
-                </span>
+                {client && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Phone size={14} />
+                    {client.fullName} · {client.phone}
+                  </span>
+                )}
               </div>
-              <Button variant="outline" size="sm" onClick={includeAllPending}>
-                Incluir todos
-              </Button>
             </div>
-          )}
 
-          {project.services.length > 0 ? (
-            <ul>
-              {project.services.map((srv) => {
-                const done = srv.status === "completado";
-                const sst = SERVICE_STATUS_META[srv.status];
-                return (
-                  <li
-                    key={srv.id}
-                    className="border-b border-[var(--border)] last:border-0"
-                  >
-                    <label
-                      className={`flex items-start gap-3 px-4 py-3 ${
-                        done
-                          ? "opacity-55"
-                          : "cursor-pointer hover:bg-[var(--surface-hover)] transition-colors"
-                      }`}
+            {unselectedPending.length > 0 && (
+              <div
+                className="px-4 py-3 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)]"
+                style={{ backgroundColor: "var(--warning-soft)" }}
+              >
+                <div className="flex items-start gap-2 text-[13px]">
+                  <Warning
+                    size={16}
+                    weight="duotone"
+                    style={{ color: "var(--warning)" }}
+                    className="mt-0.5 shrink-0"
+                  />
+                  <span>
+                    {unselectedPending.length === 1
+                      ? "Queda 1 servicio"
+                      : `Quedan ${unselectedPending.length} servicios`}{" "}
+                    de esta dirección fuera de la visita. El maestro tendría que
+                    volver otro día.
+                  </span>
+                </div>
+                <Button variant="outline" size="sm" onClick={includeAllPending}>
+                  Incluir todos
+                </Button>
+              </div>
+            )}
+
+            {project.services.length > 0 ? (
+              <ul>
+                {project.services.map((srv) => {
+                  const done = srv.status === "completado";
+                  const sst = SERVICE_STATUS_META[srv.status];
+                  return (
+                    <li
+                      key={srv.id}
+                      className="border-b border-[var(--border)] last:border-0"
                     >
-                      <input
-                        type="checkbox"
-                        className="mt-0.5 w-4 h-4"
-                        checked={done ? true : Boolean(selectedIds[srv.id])}
-                        disabled={done}
-                        onChange={() => toggleService(srv.id)}
-                      />
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between gap-3">
-                          <span
-                            className={`text-[13px] font-medium ${
-                              done ? "line-through" : ""
-                            }`}
-                          >
-                            {srv.name}
-                          </span>
-                          <StatusDot label={sst.label} color={sst.color} />
+                      <label
+                        className={`flex items-start gap-3 px-4 py-3 ${
+                          done
+                            ? "opacity-55"
+                            : "cursor-pointer hover:bg-[var(--surface-hover)] transition-colors"
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          className="mt-0.5 w-4 h-4"
+                          checked={done ? true : Boolean(selectedIds[srv.id])}
+                          disabled={done}
+                          onChange={() => toggleService(srv.id)}
+                        />
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center justify-between gap-3">
+                            <span
+                              className={`text-[13px] font-medium ${
+                                done ? "line-through" : ""
+                              }`}
+                            >
+                              {srv.name}
+                            </span>
+                            <StatusDot label={sst.label} color={sst.color} />
+                          </div>
+                          <div className="text-xs text-[var(--muted-foreground)] mt-0.5">
+                            {formatQty(srv.qty)} {srv.unit}
+                            {srv.note ? ` · ${srv.note}` : ""}
+                          </div>
                         </div>
-                        <div className="text-xs text-[var(--muted-foreground)] mt-0.5">
-                          {formatQty(srv.qty)} {srv.unit}
-                          {srv.note ? ` · ${srv.note}` : ""}
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <EmptyState text="Sin servicios" />
+            )}
+
+            <div className="px-4 py-3 border-t border-[var(--border)] text-xs text-[var(--muted-foreground)]">
+              {pendingServices.length > 0
+                ? `${selectedServices.length} de ${pendingServices.length} servicios pendientes en esta visita`
+                : "Todos los servicios están hechos"}
+            </div>
+          </Panel>
+
+          {/* Scheduled Visits History for this project */}
+          <Panel className="overflow-hidden">
+            <PanelHeader
+              title="Visitas programadas"
+              right={
+                <span className="text-xs text-[var(--muted-foreground)] tabular-nums">
+                  {projectOrders.length}
+                </span>
+              }
+            />
+            {projectOrders.length > 0 ? (
+              <ul className="divide-y divide-[var(--border)]">
+                {projectOrders.map((wo) => {
+                  const isEd = editingOrderId === wo.id;
+                  return (
+                    <li key={wo.id} className="px-4 py-3 space-y-2.5">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-[13px] font-medium">
+                            {workerMap.get(wo.workerId) ?? "Maestro"}
+                          </div>
+                          <div className="text-xs text-[var(--muted-foreground)] mt-0.5 tabular-nums">
+                            {formatShortDate(wo.scheduledDate)} ·{" "}
+                            {wo.serviceIds.length}{" "}
+                            {wo.serviceIds.length === 1
+                              ? "servicio"
+                              : "servicios"}{" "}
+                            · {formatMoney(wo.agreedLaborCost)}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          <Select
+                            compact
+                            aria-label="Estado de la visita"
+                            value={wo.status}
+                            onChange={async (e) => {
+                              await updateWorkOrder(wo.id, {
+                                status: e.target.value as WorkOrderStatus,
+                              });
+                              showToast("Estado de visita actualizado");
+                            }}
+                            className="w-32"
+                          >
+                            {(
+                              Object.keys(
+                                WORK_ORDER_STATUS_LABELS
+                              ) as WorkOrderStatus[]
+                            ).map((st) => (
+                              <option key={st} value={st}>
+                                {WORK_ORDER_STATUS_LABELS[st]}
+                              </option>
+                            ))}
+                          </Select>
+                          <button
+                            type="button"
+                            aria-label="Editar visita"
+                            title="Editar visita"
+                            onClick={() =>
+                              isEd
+                                ? setEditingOrderId(null)
+                                : startEditOrder(wo)
+                            }
+                            className="w-8 h-8 rounded-md inline-flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-hover)] cursor-pointer"
+                          >
+                            {isEd ? <X size={14} /> : <PencilSimple size={14} />}
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="Eliminar visita"
+                            title="Eliminar visita"
+                            onClick={() => handleDeleteOrder(wo)}
+                            className="w-8 h-8 rounded-md inline-flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--error)] hover:bg-[var(--surface-hover)] cursor-pointer"
+                          >
+                            <Trash size={14} />
+                          </button>
                         </div>
                       </div>
-                    </label>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <EmptyState text="Sin servicios" />
-          )}
 
-          <div className="px-4 py-3 border-t border-[var(--border)] text-xs text-[var(--muted-foreground)]">
-            {pendingServices.length > 0
-              ? `${selectedServices.length} de ${pendingServices.length} servicios pendientes en esta visita`
-              : "Todos los servicios están hechos"}
-          </div>
-        </Panel>
+                      {isEd ? (
+                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-2 border-t border-[var(--border)] items-end">
+                          <div className="sm:col-span-5">
+                            <Field id={`wo-date-${wo.id}`} label="Fecha">
+                              <TextInput
+                                id={`wo-date-${wo.id}`}
+                                type="date"
+                                value={editOrderDate}
+                                onChange={(e) =>
+                                  setEditOrderDate(e.target.value)
+                                }
+                              />
+                            </Field>
+                          </div>
+                          <div className="sm:col-span-4">
+                            <Field id={`wo-pay-${wo.id}`} label="Pago acordado">
+                              <MoneyInput
+                                id={`wo-pay-${wo.id}`}
+                                value={editOrderPay}
+                                onChange={setEditOrderPay}
+                              />
+                            </Field>
+                          </div>
+                          <div className="sm:col-span-3 flex justify-end gap-1.5">
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              className="w-full sm:w-auto"
+                              onClick={() => saveEditOrder(wo.id)}
+                            >
+                              <Check size={14} />
+                              Guardar
+                            </Button>
+                          </div>
+                        </div>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <EmptyState text="Aún no hay visitas confirmadas para este proyecto" />
+            )}
+          </Panel>
+        </div>
 
         <div className="lg:col-span-2 space-y-4">
           <Panel className="p-4 space-y-4">

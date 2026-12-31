@@ -31,6 +31,16 @@ export type WorkOrderStatus =
 
 export type ServiceUnit = "m²" | "unid" | "ml" | "peldaño" | "global";
 
+export type ArchivedEntityKind =
+  | "client"
+  | "project"
+  | "service"
+  | "expense"
+  | "payment"
+  | "catalog"
+  | "worker"
+  | "workOrder";
+
 export interface AppSettings {
   defaultReservePct: number;
   currencyLocale: string;
@@ -47,6 +57,7 @@ export interface Client {
   commune: string;
   notes: string;
   createdAt: string;
+  deletedAt?: string | null;
 }
 
 export interface ServiceCatalogItem {
@@ -56,6 +67,7 @@ export interface ServiceCatalogItem {
   referencePrice: number;
   referenceWorkerCost: number;
   active: boolean;
+  deletedAt?: string | null;
 }
 
 export interface Worker {
@@ -65,6 +77,7 @@ export interface Worker {
   specialty: string;
   dailyRate: number;
   active: boolean;
+  deletedAt?: string | null;
 }
 
 export interface ProjectService {
@@ -77,6 +90,7 @@ export interface ProjectService {
   workerUnitCost: number;
   status: ServiceStatus;
   note: string;
+  deletedAt?: string | null;
 }
 
 export interface Project {
@@ -96,6 +110,7 @@ export interface Project {
   notes: string;
   services: ProjectService[];
   createdAt: string;
+  deletedAt?: string | null;
 }
 
 export interface Expense {
@@ -108,6 +123,7 @@ export interface Expense {
   amount: number;
   date: string; // YYYY-MM-DD
   receiptUrl?: string | null;
+  deletedAt?: string | null;
 }
 
 export interface Payment {
@@ -117,6 +133,7 @@ export interface Payment {
   date: string; // YYYY-MM-DD
   method: PaymentMethod;
   note: string;
+  deletedAt?: string | null;
 }
 
 export interface WorkOrder {
@@ -129,6 +146,7 @@ export interface WorkOrder {
   serviceIds: string[];
   instructions: string;
   createdAt: string;
+  deletedAt?: string | null;
 }
 
 export interface AppSnapshot {

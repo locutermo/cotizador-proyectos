@@ -14,19 +14,40 @@ import { todayIsoDate } from "@/lib/utils";
 import { extractFieldErrors, paymentInputSchema } from "@/lib/validation";
 
 export function PaymentDrawer() {
-  const { snapshot, drawer, closeDrawer, createPayment, showToast } = useApp();
+  const {
+    snapshot,
+    drawer,
+    closeDrawer,
+    createPayment,
+    updatePayment,
+    showToast,
+  } = useApp();
   const isOpen = drawer?.type === "payment";
+
+  const editingPayment = drawer?.editId
+    ? snapshot.payments.find((p) => p.id === drawer.editId)
+    : undefined;
+  const isEditing = Boolean(editingPayment);
+
+  const basePayments = React.useMemo(
+    () =>
+      editingPayment
+        ? snapshot.payments.filter((p) => p.id !== editingPayment.id)
+        : snapshot.payments,
+    [snapshot.payments, editingPayment]
+  );
 
   const projectBalances = React.useMemo(() => {
     const map = new Map<string, { total: number; pending: number }>();
     for (const p of snapshot.projects) {
-      const fin = calculateProjectFinancials(p, snapshot.expenses, snapshot.payments);
+      const fin = calculateProjectFinancials(p, snapshot.expenses, basePayments);
       map.set(p.id, { total: fin.totalCharged, pending: fin.pendingToCollect });
     }
     return map;
-  }, [snapshot.projects, snapshot.expenses, snapshot.payments]);
+  }, [snapshot.projects, snapshot.expenses, basePayments]);
 
   const computeInitialProjectId = () => {
+    if (editingPayment) return editingPayment.projectId;
     if (drawer?.projectId) return drawer.projectId;
     const sorted = [...snapshot.projects].sort(
       (a, b) =>
@@ -38,11 +59,18 @@ export function PaymentDrawer() {
 
   const [projectId, setProjectId] = React.useState(computeInitialProjectId);
   const [amount, setAmount] = React.useState(
-    () => projectBalances.get(computeInitialProjectId())?.pending ?? 0
+    () =>
+      editingPayment?.amount ??
+      projectBalances.get(computeInitialProjectId())?.pending ??
+      0
   );
-  const [method, setMethod] = React.useState<PaymentMethod>("transferencia");
-  const [date, setDate] = React.useState(() => todayIsoDate());
-  const [note, setNote] = React.useState("");
+  const [method, setMethod] = React.useState<PaymentMethod>(
+    () => editingPayment?.method ?? "transferencia"
+  );
+  const [date, setDate] = React.useState(
+    () => editingPayment?.date ?? todayIsoDate()
+  );
+  const [note, setNote] = React.useState(() => editingPayment?.note ?? "");
   const [errors, setErrors] = React.useState<Record<string, string>>({});
   const [saving, setSaving] = React.useState(false);
 
@@ -54,7 +82,9 @@ export function PaymentDrawer() {
 
   const handleProjectChange = (nextPid: string) => {
     setProjectId(nextPid);
-    setAmount(projectBalances.get(nextPid)?.pending ?? 0);
+    if (!isEditing) {
+      setAmount(projectBalances.get(nextPid)?.pending ?? 0);
+    }
   };
 
   const handleSave = async () => {
@@ -73,9 +103,15 @@ export function PaymentDrawer() {
 
     setSaving(true);
     try {
-      await createPayment(parsed.data);
-      closeDrawer();
-      showToast(`Cobro de ${formatMoney(parsed.data.amount)} guardado`);
+      if (editingPayment) {
+        await updatePayment(editingPayment.id, parsed.data);
+        closeDrawer();
+        showToast("Cobro actualizado");
+      } else {
+        await createPayment(parsed.data);
+        closeDrawer();
+        showToast(`Cobro de ${formatMoney(parsed.data.amount)} guardado`);
+      }
     } finally {
       setSaving(false);
     }
@@ -84,7 +120,7 @@ export function PaymentDrawer() {
   return (
     <Drawer
       open={isOpen}
-      title="Registrar cobro"
+      title={isEditing ? "Editar cobro" : "Registrar cobro"}
       onClose={closeDrawer}
       widthClass="max-w-[480px]"
       summary={
@@ -103,7 +139,7 @@ export function PaymentDrawer() {
             Cancelar
           </Button>
           <Button variant="primary" disabled={saving} onClick={handleSave}>
-            Guardar cobro
+            {isEditing ? "Guardar cambios" : "Guardar cobro"}
           </Button>
         </>
       }
@@ -145,7 +181,7 @@ export function PaymentDrawer() {
             <button
               type="button"
               onClick={() => setAmount(currentBalance.pending)}
-              className="h-7 px-2.5 rounded-md border border-[var(--border)] bg-[var(--background)] text-xs hover:border-[var(--muted-foreground)] cursor-pointer tabular-nums"
+              className="h-7 px-2.5 rounded-md border border-[var(--input-border)] bg-[var(--input-bg)] text-xs hover:bg-[var(--surface-hover)] hover:border-[var(--muted-foreground)] cursor-pointer tabular-nums"
             >
               Saldo completo · {formatMoney(currentBalance.pending)}
             </button>
@@ -153,7 +189,7 @@ export function PaymentDrawer() {
               <button
                 type="button"
                 onClick={() => setAmount(Math.round(currentBalance.total / 2))}
-                className="h-7 px-2.5 rounded-md border border-[var(--border)] bg-[var(--background)] text-xs hover:border-[var(--muted-foreground)] cursor-pointer tabular-nums"
+                className="h-7 px-2.5 rounded-md border border-[var(--input-border)] bg-[var(--input-bg)] text-xs hover:bg-[var(--surface-hover)] hover:border-[var(--muted-foreground)] cursor-pointer tabular-nums"
               >
                 50% · {formatMoney(Math.round(currentBalance.total / 2))}
               </button>

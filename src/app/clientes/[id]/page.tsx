@@ -7,8 +7,10 @@ import {
   CaretRight,
   EnvelopeSimple,
   MapPin,
+  PencilSimple,
   Phone,
   Plus,
+  Trash,
 } from "@/components/icons";
 import {
   CLIENT_TYPE_LABELS,
@@ -35,7 +37,7 @@ import {
 export default function ClienteDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
-  const { snapshot, openDrawer } = useApp();
+  const { snapshot, openDrawer, deleteClient, confirm, showToast } = useApp();
 
   const client = snapshot.clients.find((c) => c.id === params.id);
 
@@ -65,6 +67,25 @@ export default function ClienteDetailPage() {
     b.startDate.localeCompare(a.startDate)
   );
 
+  const handleDelete = async () => {
+    const extra =
+      stats.projectCount > 0
+        ? ` Tiene ${stats.projectCount} ${
+            stats.projectCount === 1 ? "proyecto activo" : "proyectos activos"
+          } que mantendrán su historial.`
+        : "";
+    const ok = await confirm({
+      title: "Eliminar cliente",
+      description: `Se archivará a "${client.fullName}".${extra} Podrás restaurarlo desde Configuración.`,
+      confirmLabel: "Eliminar cliente",
+      variant: "danger",
+    });
+    if (!ok) return;
+    await deleteClient(client.id);
+    showToast("Cliente eliminado");
+    router.push("/clientes");
+  };
+
   return (
     <div>
       <PageHeader
@@ -89,6 +110,24 @@ export default function ClienteDetailPage() {
             >
               <Plus size={15} />
               Nuevo proyecto
+            </Button>
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label="Editar cliente"
+              title="Editar cliente"
+              onClick={() => openDrawer("client", { editId: client.id })}
+            >
+              <PencilSimple size={15} />
+            </Button>
+            <Button
+              variant="danger"
+              size="icon"
+              aria-label="Eliminar cliente"
+              title="Eliminar cliente"
+              onClick={handleDelete}
+            >
+              <Trash size={15} />
             </Button>
           </>
         }

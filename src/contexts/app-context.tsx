@@ -1,9 +1,14 @@
 "use client";
 
 import * as React from "react";
+import {
+  ConfirmDialog,
+  type ConfirmOptions,
+} from "@/components/ui/confirm-dialog";
 import type {
   AppSettings,
   AppSnapshot,
+  ArchivedEntityKind,
   Client,
   Expense,
   ExpenseCategory,
@@ -28,11 +33,12 @@ import { getActiveDataSource, getRepository } from "@/repositories";
 import type { DataSourceMode } from "@/repositories/interfaces";
 import { createInitialSeed } from "@/repositories/mock-seed";
 
-export type DrawerType = "client" | "project" | "expense" | "payment";
+export type DrawerType = "client" | "project" | "expense" | "payment" | "service";
 
 export interface DrawerState {
   type: DrawerType;
   openKey?: number;
+  editId?: string;
   clientId?: string;
   projectId?: string;
   expenseCategory?: ExpenseCategory;
@@ -61,7 +67,10 @@ export interface PendingProjectDraft {
 }
 
 interface AppContextValue {
+  /** Active (non-deleted) records used across all views and financial calculations */
   snapshot: AppSnapshot;
+  /** Full snapshot including logically deleted (archived) records for restoration */
+  rawSnapshot: AppSnapshot;
   hydrated: boolean;
   dataSource: DataSourceMode;
   error: string | null;
@@ -69,6 +78,7 @@ interface AppContextValue {
   // Theme & global chrome
   theme: "light" | "dark";
   toggleTheme: () => void;
+  setThemeMode: (mode: "light" | "dark") => void;
   commandOpen: boolean;
   setCommandOpen: (open: boolean) => void;
   drawer: DrawerState | null;
@@ -78,10 +88,13 @@ interface AppContextValue {
   closeDrawer: () => void;
   toastMessage: string | null;
   showToast: (msg: string) => void;
+  confirm: (options: ConfirmOptions) => Promise<boolean>;
 
   // Repository-backed actions
   createClient: (input: ClientInput) => Promise<Client>;
   updateClient: (id: string, patch: Partial<ClientInput>) => Promise<Client>;
+  deleteClient: (id: string) => Promise<void>;
+
   createCatalogItem: (input: {
     name: string;
     unit: string;
@@ -97,6 +110,8 @@ interface AppContextValue {
       >
     >
   ) => Promise<ServiceCatalogItem>;
+  deleteCatalogItem: (id: string) => Promise<void>;
+
   createWorker: (input: {
     fullName: string;
     phone?: string;
@@ -105,8 +120,12 @@ interface AppContextValue {
   }) => Promise<Worker>;
   updateWorker: (
     id: string,
-    patch: Partial<Pick<Worker, "fullName" | "phone" | "specialty" | "dailyRate" | "active">>
+    patch: Partial<
+      Pick<Worker, "fullName" | "phone" | "specialty" | "dailyRate" | "active">
+    >
   ) => Promise<Worker>;
+  deleteWorker: (id: string) => Promise<void>;
+
   createProject: (
     input: ProjectInput
   ) => Promise<{ project: Project; initialPayment?: Payment }>;
@@ -115,6 +134,7 @@ interface AppContextValue {
     patch: Partial<
       Pick<
         Project,
+        | "clientId"
         | "title"
         | "address"
         | "commune"
@@ -130,24 +150,54 @@ interface AppContextValue {
     >
   ) => Promise<Project>;
   updateProjectStatus: (id: string, status: ProjectStatus) => Promise<Project>;
+  deleteProject: (id: string) => Promise<void>;
+
   addProjectService: (
     projectId: string,
     input: ProjectServiceInput
+  ) => Promise<ProjectService>;
+  updateProjectService: (
+    projectId: string,
+    serviceId: string,
+    patch: Partial<ProjectServiceInput>
   ) => Promise<ProjectService>;
   updateProjectServiceStatus: (
     projectId: string,
     serviceId: string,
     status: ServiceStatus
   ) => Promise<ProjectService>;
+  deleteProjectService: (projectId: string, serviceId: string) => Promise<void>;
+
   createExpense: (input: ExpenseInput) => Promise<Expense>;
+  updateExpense: (id: string, input: ExpenseInput) => Promise<Expense>;
   deleteExpense: (id: string) => Promise<void>;
+
   createPayment: (input: PaymentInput) => Promise<Payment>;
+  updatePayment: (id: string, input: PaymentInput) => Promise<Payment>;
   deletePayment: (id: string) => Promise<void>;
+
   createWorkOrder: (input: WorkOrderInput) => Promise<{
     workOrder: WorkOrder;
     createdExpense?: Expense;
     updatedProject: Project;
   }>;
+  updateWorkOrder: (
+    id: string,
+    patch: Partial<
+      Pick<
+        WorkOrder,
+        "workerId" | "scheduledDate" | "agreedLaborCost" | "status" | "instructions"
+      >
+    >
+  ) => Promise<WorkOrder>;
+  deleteWorkOrder: (id: string) => Promise<void>;
+
+  restoreEntity: (
+    kind: ArchivedEntityKind,
+    id: string,
+    parentProjectId?: string
+  ) => Promise<void>;
+
   updateSettings: (patch: Partial<AppSettings>) => Promise<AppSettings>;
   resetDemoData: () => Promise<void>;
 }
@@ -188,8 +238,13 @@ function getServerThemeSnapshot(): "light" | "dark" {
   return "dark";
 }
 
+interface PendingConfirm {
+  options: ConfirmOptions;
+  resolve: (result: boolean) => void;
+}
+
 export function AppProvider({ children }: { children: React.ReactNode }) {
-  const [snapshot, setSnapshot] = React.useState<AppSnapshot>(() =>
+  const [rawSnapshot, setRawSnapshot] = React.useState<AppSnapshot>(() =>
     createInitialSeed()
   );
   const [hydrated, setHydrated] = React.useState(false);
@@ -206,8 +261,38 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     React.useState<PendingProjectDraft | null>(null);
   const [toastMessage, setToastMessage] = React.useState<string | null>(null);
   const toastTimerRef = React.useRef<number | null>(null);
+  const [pendingConfirm, setPendingConfirm] =
+    React.useState<PendingConfirm | null>(null);
 
   const dataSource = getActiveDataSource();
+
+  // Derive active-only snapshot so soft-deleted records never leak into KPIs or lists
+  const snapshot = React.useMemo<AppSnapshot>(() => {
+    const activeProjects = rawSnapshot.projects
+      .filter((p) => !p.deletedAt)
+      .map((p) => ({
+        ...p,
+        services: p.services.filter((s) => !s.deletedAt),
+      }));
+    const activeProjectIds = new Set(activeProjects.map((p) => p.id));
+
+    return {
+      settings: rawSnapshot.settings,
+      clients: rawSnapshot.clients.filter((c) => !c.deletedAt),
+      catalog: rawSnapshot.catalog.filter((c) => !c.deletedAt && c.active),
+      workers: rawSnapshot.workers.filter((w) => !w.deletedAt && w.active),
+      projects: activeProjects,
+      expenses: rawSnapshot.expenses.filter(
+        (e) => !e.deletedAt && activeProjectIds.has(e.projectId)
+      ),
+      payments: rawSnapshot.payments.filter(
+        (p) => !p.deletedAt && activeProjectIds.has(p.projectId)
+      ),
+      workOrders: rawSnapshot.workOrders.filter(
+        (wo) => !wo.deletedAt && activeProjectIds.has(wo.projectId)
+      ),
+    };
+  }, [rawSnapshot]);
 
   // Sync external DOM class and color-scheme with active theme
   React.useEffect(() => {
@@ -215,12 +300,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     document.documentElement.style.colorScheme = theme;
   }, [theme]);
 
-  const toggleTheme = React.useCallback(() => {
-    const next = readThemeSnapshot() === "dark" ? "light" : "dark";
+  const setThemeMode = React.useCallback((next: "light" | "dark") => {
     window.localStorage.setItem(THEME_KEY, next);
     document.documentElement.classList.toggle("dark", next === "dark");
     document.documentElement.style.colorScheme = next;
     themeListeners.forEach((fn) => fn());
+  }, []);
+
+  const toggleTheme = React.useCallback(() => {
+    const next = readThemeSnapshot() === "dark" ? "light" : "dark";
+    setThemeMode(next);
+  }, [setThemeMode]);
+
+  const confirm = React.useCallback((options: ConfirmOptions) => {
+    return new Promise<boolean>((resolve) => {
+      setPendingConfirm({ options, resolve });
+    });
+  }, []);
+
+  const handleConfirmChoice = React.useCallback((accepted: boolean) => {
+    setPendingConfirm((current) => {
+      current?.resolve(accepted);
+      return null;
+    });
   }, []);
 
   // Load initial snapshot from active repository
@@ -231,7 +333,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       .loadSnapshot()
       .then((data) => {
         if (!mounted) return;
-        setSnapshot(data);
+        setRawSnapshot(data);
         setHydrated(true);
       })
       .catch((err: unknown) => {
@@ -281,14 +383,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const createClient = React.useCallback(async (input: ClientInput) => {
     const created = await getRepository().createClient(input);
-    setSnapshot((prev) => ({ ...prev, clients: [created, ...prev.clients] }));
+    setRawSnapshot((prev) => ({ ...prev, clients: [created, ...prev.clients] }));
     return created;
   }, []);
 
   const updateClient = React.useCallback(
     async (id: string, patch: Partial<ClientInput>) => {
       const updated = await getRepository().updateClient(id, patch);
-      setSnapshot((prev) => ({
+      setRawSnapshot((prev) => ({
         ...prev,
         clients: prev.clients.map((c) => (c.id === id ? updated : c)),
       }));
@@ -296,6 +398,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     },
     []
   );
+
+  const deleteClient = React.useCallback(async (id: string) => {
+    const deletedAt = await getRepository().deleteClient(id);
+    setRawSnapshot((prev) => ({
+      ...prev,
+      clients: prev.clients.map((c) => (c.id === id ? { ...c, deletedAt } : c)),
+    }));
+  }, []);
 
   const createCatalogItem = React.useCallback(
     async (input: {
@@ -305,7 +415,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       referenceWorkerCost?: number;
     }) => {
       const created = await getRepository().createCatalogItem(input);
-      setSnapshot((prev) => ({ ...prev, catalog: [...prev.catalog, created] }));
+      setRawSnapshot((prev) => ({
+        ...prev,
+        catalog: [...prev.catalog, created],
+      }));
       return created;
     },
     []
@@ -322,7 +435,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       >
     ) => {
       const updated = await getRepository().updateCatalogItem(id, patch);
-      setSnapshot((prev) => ({
+      setRawSnapshot((prev) => ({
         ...prev,
         catalog: prev.catalog.map((c) => (c.id === id ? updated : c)),
       }));
@@ -330,6 +443,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     },
     []
   );
+
+  const deleteCatalogItem = React.useCallback(async (id: string) => {
+    const deletedAt = await getRepository().deleteCatalogItem(id);
+    setRawSnapshot((prev) => ({
+      ...prev,
+      catalog: prev.catalog.map((c) =>
+        c.id === id ? { ...c, active: false, deletedAt } : c
+      ),
+    }));
+  }, []);
 
   const createWorker = React.useCallback(
     async (input: {
@@ -339,7 +462,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       dailyRate?: number;
     }) => {
       const created = await getRepository().createWorker(input);
-      setSnapshot((prev) => ({ ...prev, workers: [...prev.workers, created] }));
+      setRawSnapshot((prev) => ({
+        ...prev,
+        workers: [...prev.workers, created],
+      }));
       return created;
     },
     []
@@ -348,10 +474,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const updateWorker = React.useCallback(
     async (
       id: string,
-      patch: Partial<Pick<Worker, "fullName" | "phone" | "specialty" | "dailyRate" | "active">>
+      patch: Partial<
+        Pick<Worker, "fullName" | "phone" | "specialty" | "dailyRate" | "active">
+      >
     ) => {
       const updated = await getRepository().updateWorker(id, patch);
-      setSnapshot((prev) => ({
+      setRawSnapshot((prev) => ({
         ...prev,
         workers: prev.workers.map((w) => (w.id === id ? updated : w)),
       }));
@@ -360,9 +488,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
+  const deleteWorker = React.useCallback(async (id: string) => {
+    const deletedAt = await getRepository().deleteWorker(id);
+    setRawSnapshot((prev) => ({
+      ...prev,
+      workers: prev.workers.map((w) =>
+        w.id === id ? { ...w, active: false, deletedAt } : w
+      ),
+    }));
+  }, []);
+
   const createProject = React.useCallback(async (input: ProjectInput) => {
     const result = await getRepository().createProject(input);
-    setSnapshot((prev) => ({
+    setRawSnapshot((prev) => ({
       ...prev,
       projects: [result.project, ...prev.projects],
       payments: result.initialPayment
@@ -378,6 +516,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       patch: Partial<
         Pick<
           Project,
+          | "clientId"
           | "title"
           | "address"
           | "commune"
@@ -393,7 +532,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       >
     ) => {
       const updated = await getRepository().updateProject(id, patch);
-      setSnapshot((prev) => ({
+      setRawSnapshot((prev) => ({
         ...prev,
         projects: prev.projects.map((p) => (p.id === id ? updated : p)),
       }));
@@ -409,10 +548,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [updateProject]
   );
 
+  const deleteProject = React.useCallback(async (id: string) => {
+    const deletedAt = await getRepository().deleteProject(id);
+    setRawSnapshot((prev) => ({
+      ...prev,
+      projects: prev.projects.map((p) =>
+        p.id === id ? { ...p, deletedAt } : p
+      ),
+    }));
+  }, []);
+
   const addProjectService = React.useCallback(
     async (projectId: string, input: ProjectServiceInput) => {
       const created = await getRepository().addProjectService(projectId, input);
-      setSnapshot((prev) => ({
+      setRawSnapshot((prev) => ({
         ...prev,
         projects: prev.projects.map((p) =>
           p.id === projectId ? { ...p, services: [...p.services, created] } : p
@@ -423,14 +572,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
-  const updateProjectServiceStatus = React.useCallback(
-    async (projectId: string, serviceId: string, status: ServiceStatus) => {
-      const updated = await getRepository().updateProjectServiceStatus(
+  const updateProjectService = React.useCallback(
+    async (
+      projectId: string,
+      serviceId: string,
+      patch: Partial<ProjectServiceInput>
+    ) => {
+      const updated = await getRepository().updateProjectService(
         projectId,
         serviceId,
-        status
+        patch
       );
-      setSnapshot((prev) => ({
+      setRawSnapshot((prev) => ({
         ...prev,
         projects: prev.projects.map((p) =>
           p.id === projectId
@@ -448,37 +601,119 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
+  const updateProjectServiceStatus = React.useCallback(
+    async (projectId: string, serviceId: string, status: ServiceStatus) => {
+      const updated = await getRepository().updateProjectServiceStatus(
+        projectId,
+        serviceId,
+        status
+      );
+      setRawSnapshot((prev) => ({
+        ...prev,
+        projects: prev.projects.map((p) =>
+          p.id === projectId
+            ? {
+                ...p,
+                services: p.services.map((s) =>
+                  s.id === serviceId ? updated : s
+                ),
+              }
+            : p
+        ),
+      }));
+      return updated;
+    },
+    []
+  );
+
+  const deleteProjectService = React.useCallback(
+    async (projectId: string, serviceId: string) => {
+      const deletedAt = await getRepository().deleteProjectService(
+        projectId,
+        serviceId
+      );
+      setRawSnapshot((prev) => ({
+        ...prev,
+        projects: prev.projects.map((p) =>
+          p.id === projectId
+            ? {
+                ...p,
+                services: p.services.map((s) =>
+                  s.id === serviceId ? { ...s, deletedAt } : s
+                ),
+              }
+            : p
+        ),
+      }));
+    },
+    []
+  );
+
   const createExpense = React.useCallback(async (input: ExpenseInput) => {
     const created = await getRepository().createExpense(input);
-    setSnapshot((prev) => ({ ...prev, expenses: [created, ...prev.expenses] }));
+    setRawSnapshot((prev) => ({
+      ...prev,
+      expenses: [created, ...prev.expenses],
+    }));
     return created;
   }, []);
 
+  const updateExpense = React.useCallback(
+    async (id: string, input: ExpenseInput) => {
+      const updated = await getRepository().updateExpense(id, input);
+      setRawSnapshot((prev) => ({
+        ...prev,
+        expenses: prev.expenses.map((e) => (e.id === id ? updated : e)),
+      }));
+      return updated;
+    },
+    []
+  );
+
   const deleteExpense = React.useCallback(async (id: string) => {
-    await getRepository().deleteExpense(id);
-    setSnapshot((prev) => ({
+    const deletedAt = await getRepository().deleteExpense(id);
+    setRawSnapshot((prev) => ({
       ...prev,
-      expenses: prev.expenses.filter((e) => e.id !== id),
+      expenses: prev.expenses.map((e) =>
+        e.id === id ? { ...e, deletedAt } : e
+      ),
     }));
   }, []);
 
   const createPayment = React.useCallback(async (input: PaymentInput) => {
     const created = await getRepository().createPayment(input);
-    setSnapshot((prev) => ({ ...prev, payments: [created, ...prev.payments] }));
+    setRawSnapshot((prev) => ({
+      ...prev,
+      payments: [created, ...prev.payments],
+    }));
     return created;
   }, []);
 
+  const updatePayment = React.useCallback(
+    async (id: string, input: PaymentInput) => {
+      const updated = await getRepository().updatePayment(id, input);
+      setRawSnapshot((prev) => ({
+        ...prev,
+        payments: prev.payments.map((p) => (p.id === id ? updated : p)),
+      }));
+      return updated;
+    },
+    []
+  );
+
   const deletePayment = React.useCallback(async (id: string) => {
-    await getRepository().deletePayment(id);
-    setSnapshot((prev) => ({
+    const deletedAt = await getRepository().deletePayment(id);
+    setRawSnapshot((prev) => ({
       ...prev,
-      payments: prev.payments.filter((p) => p.id !== id),
+      payments: prev.payments.map((p) =>
+        p.id === id ? { ...p, deletedAt } : p
+      ),
     }));
   }, []);
 
   const createWorkOrder = React.useCallback(async (input: WorkOrderInput) => {
     const result = await getRepository().createWorkOrder(input);
-    setSnapshot((prev) => ({
+    setRawSnapshot((prev) => ({
       ...prev,
       projects: prev.projects.map((p) =>
         p.id === input.projectId ? result.updatedProject : p
@@ -491,9 +726,120 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return result;
   }, []);
 
+  const updateWorkOrder = React.useCallback(
+    async (
+      id: string,
+      patch: Partial<
+        Pick<
+          WorkOrder,
+          "workerId" | "scheduledDate" | "agreedLaborCost" | "status" | "instructions"
+        >
+      >
+    ) => {
+      const updated = await getRepository().updateWorkOrder(id, patch);
+      setRawSnapshot((prev) => ({
+        ...prev,
+        workOrders: prev.workOrders.map((wo) => (wo.id === id ? updated : wo)),
+      }));
+      return updated;
+    },
+    []
+  );
+
+  const deleteWorkOrder = React.useCallback(async (id: string) => {
+    const deletedAt = await getRepository().deleteWorkOrder(id);
+    setRawSnapshot((prev) => ({
+      ...prev,
+      workOrders: prev.workOrders.map((wo) =>
+        wo.id === id ? { ...wo, deletedAt } : wo
+      ),
+    }));
+  }, []);
+
+  const restoreEntity = React.useCallback(
+    async (
+      kind: ArchivedEntityKind,
+      id: string,
+      parentProjectId?: string
+    ) => {
+      await getRepository().restoreEntity(kind, id, parentProjectId);
+      setRawSnapshot((prev) => {
+        if (kind === "client") {
+          return {
+            ...prev,
+            clients: prev.clients.map((c) =>
+              c.id === id ? { ...c, deletedAt: null } : c
+            ),
+          };
+        }
+        if (kind === "project") {
+          return {
+            ...prev,
+            projects: prev.projects.map((p) =>
+              p.id === id ? { ...p, deletedAt: null } : p
+            ),
+          };
+        }
+        if (kind === "service") {
+          return {
+            ...prev,
+            projects: prev.projects.map((p) => {
+              if (parentProjectId && p.id !== parentProjectId) return p;
+              return {
+                ...p,
+                services: p.services.map((s) =>
+                  s.id === id ? { ...s, deletedAt: null } : s
+                ),
+              };
+            }),
+          };
+        }
+        if (kind === "expense") {
+          return {
+            ...prev,
+            expenses: prev.expenses.map((e) =>
+              e.id === id ? { ...e, deletedAt: null } : e
+            ),
+          };
+        }
+        if (kind === "payment") {
+          return {
+            ...prev,
+            payments: prev.payments.map((p) =>
+              p.id === id ? { ...p, deletedAt: null } : p
+            ),
+          };
+        }
+        if (kind === "catalog") {
+          return {
+            ...prev,
+            catalog: prev.catalog.map((c) =>
+              c.id === id ? { ...c, active: true, deletedAt: null } : c
+            ),
+          };
+        }
+        if (kind === "worker") {
+          return {
+            ...prev,
+            workers: prev.workers.map((w) =>
+              w.id === id ? { ...w, active: true, deletedAt: null } : w
+            ),
+          };
+        }
+        return {
+          ...prev,
+          workOrders: prev.workOrders.map((wo) =>
+            wo.id === id ? { ...wo, deletedAt: null } : wo
+          ),
+        };
+      });
+    },
+    []
+  );
+
   const updateSettings = React.useCallback(async (patch: Partial<AppSettings>) => {
     const updated = await getRepository().updateSettings(patch);
-    setSnapshot((prev) => ({ ...prev, settings: updated }));
+    setRawSnapshot((prev) => ({ ...prev, settings: updated }));
     return updated;
   }, []);
 
@@ -501,18 +847,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const repo = getRepository();
     if (!repo.resetDemoData) return;
     const fresh = await repo.resetDemoData();
-    setSnapshot(fresh);
+    setRawSnapshot(fresh);
     showToast("Datos de prueba restaurados");
   }, [showToast]);
 
   const value = React.useMemo<AppContextValue>(
     () => ({
       snapshot,
+      rawSnapshot,
       hydrated,
       dataSource,
       error,
       theme,
       toggleTheme,
+      setThemeMode,
       commandOpen,
       setCommandOpen,
       drawer,
@@ -522,32 +870,46 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       closeDrawer,
       toastMessage,
       showToast,
+      confirm,
       createClient,
       updateClient,
+      deleteClient,
       createCatalogItem,
       updateCatalogItem,
+      deleteCatalogItem,
       createWorker,
       updateWorker,
+      deleteWorker,
       createProject,
       updateProject,
       updateProjectStatus,
+      deleteProject,
       addProjectService,
+      updateProjectService,
       updateProjectServiceStatus,
+      deleteProjectService,
       createExpense,
+      updateExpense,
       deleteExpense,
       createPayment,
+      updatePayment,
       deletePayment,
       createWorkOrder,
+      updateWorkOrder,
+      deleteWorkOrder,
+      restoreEntity,
       updateSettings,
       resetDemoData,
     }),
     [
       snapshot,
+      rawSnapshot,
       hydrated,
       dataSource,
       error,
       theme,
       toggleTheme,
+      setThemeMode,
       commandOpen,
       drawer,
       pendingProjectDraft,
@@ -555,28 +917,54 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       closeDrawer,
       toastMessage,
       showToast,
+      confirm,
       createClient,
       updateClient,
+      deleteClient,
       createCatalogItem,
       updateCatalogItem,
+      deleteCatalogItem,
       createWorker,
       updateWorker,
+      deleteWorker,
       createProject,
       updateProject,
       updateProjectStatus,
+      deleteProject,
       addProjectService,
+      updateProjectService,
       updateProjectServiceStatus,
+      deleteProjectService,
       createExpense,
+      updateExpense,
       deleteExpense,
       createPayment,
+      updatePayment,
       deletePayment,
       createWorkOrder,
+      updateWorkOrder,
+      deleteWorkOrder,
+      restoreEntity,
       updateSettings,
       resetDemoData,
     ]
   );
 
-  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+  return (
+    <AppContext.Provider value={value}>
+      {children}
+      <ConfirmDialog
+        open={Boolean(pendingConfirm)}
+        title={pendingConfirm?.options.title ?? ""}
+        description={pendingConfirm?.options.description}
+        confirmLabel={pendingConfirm?.options.confirmLabel}
+        cancelLabel={pendingConfirm?.options.cancelLabel}
+        variant={pendingConfirm?.options.variant}
+        onConfirm={() => handleConfirmChoice(true)}
+        onCancel={() => handleConfirmChoice(false)}
+      />
+    </AppContext.Provider>
+  );
 }
 
 export function useApp(): AppContextValue {
